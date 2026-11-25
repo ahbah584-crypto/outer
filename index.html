@@ -2,7 +2,8 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Boundary Processor | Slate Edition</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ODC Counter | Slate Edition</title>
     <style>
         :root {
             --bg: #121212;
@@ -18,20 +19,21 @@
             font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
             background-color: var(--bg);
             color: var(--text);
-            display: flex; justify-content: center; align-items: center;
-            min-height: 100vh; margin: 0;
+            display: flex; justify-content: center; align-items: flex-start;
+            min-height: 100vh; margin: 0; padding: 40px 16px; box-sizing: border-box;
         }
 
         .card {
             background: var(--card-bg);
             padding: 40px; border-radius: 8px;
             border: 1px solid var(--border);
-            width: 100%; max-width: 480px;
+            width: 100%; max-width: 560px;
             box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            box-sizing: border-box;
         }
 
-        h2 { 
-            color: var(--accent); text-align: center; margin-bottom: 5px; 
+        h2 {
+            color: var(--accent); text-align: center; margin: 0 0 5px;
             font-weight: 600; letter-spacing: -0.5px;
         }
         p.subtitle { text-align: center; color: var(--text-dim); font-size: 13px; margin-bottom: 35px; }
@@ -41,7 +43,7 @@
             border: 1px solid var(--border); padding: 20px;
             border-radius: 6px; text-align: center; margin-bottom: 20px;
         }
-        
+
         label { display: block; margin-bottom: 12px; color: var(--text); font-size: 12px; font-weight: bold; text-transform: uppercase; }
         input[type="file"] { width: 100%; color: var(--text-dim); font-size: 13px; }
 
@@ -53,148 +55,260 @@
             text-transform: uppercase; font-size: 14px;
             transition: 0.2s ease; margin-top: 10px;
         }
-
         button:hover { background-color: #cccccc; }
+        button:disabled { background-color: #555; cursor: wait; }
 
-        #log {
-            margin-top: 25px; padding: 15px; background: #000;
-            border-radius: 4px; font-family: 'Menlo', 'Monaco', monospace; font-size: 12px;
-            display: none; max-height: 200px; overflow-y: auto;
-            border: 1px solid var(--border); line-height: 1.6;
+        #result { margin-top: 25px; display: none; }
+
+        .error {
+            color: var(--error); font-weight: bold; font-size: 13px;
+            border-left: 3px solid var(--error); padding: 10px 12px; background: #000; border-radius: 4px;
         }
 
-        .alert-item { color: var(--error); font-weight: bold; border-left: 3px solid var(--error); padding-left: 8px; margin-bottom: 5px; }
-        .success-item { color: #888; }
+        .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+        .stat {
+            background: #181818; border: 1px solid var(--border); border-radius: 6px;
+            padding: 12px; text-align: center;
+        }
+        .stat .num { font-size: 22px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+        .stat .lbl { font-size: 11px; color: var(--text-dim); text-transform: uppercase; margin-top: 4px; }
+
+        .section-title { font-size: 12px; font-weight: bold; text-transform: uppercase; color: var(--text-dim); margin: 0 0 8px; }
+
+        .list { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; margin-bottom: 16px; }
+        details { border-bottom: 1px solid var(--border); background: #000; }
+        details:last-child { border-bottom: none; }
+        summary {
+            display: flex; justify-content: space-between; align-items: center; gap: 12px;
+            padding: 12px 14px; cursor: pointer; list-style: none; font-size: 14px;
+        }
+        summary::-webkit-details-marker { display: none; }
+        summary::before { content: "▸"; color: var(--text-dim); margin-right: 4px; }
+        details[open] summary::before { content: "▾"; }
+        summary .name { flex: 1; overflow-wrap: anywhere; }
+        summary .count {
+            font-family: 'Menlo', 'Monaco', monospace; font-weight: bold; color: var(--accent);
+            background: #1e1e1e; border: 1px solid var(--border); border-radius: 4px; padding: 2px 10px;
+            font-variant-numeric: tabular-nums;
+        }
+        details.zero summary .name, details.zero summary .count { color: var(--text-dim); }
+        details.outside summary .count { color: var(--error); }
+
+        .odc-names {
+            padding: 0 14px 12px 32px; font-family: 'Menlo', 'Monaco', monospace; font-size: 12px;
+            color: var(--text-dim); line-height: 1.7; max-height: 220px; overflow-y: auto;
+        }
+        .note { font-size: 12px; color: var(--text-dim); line-height: 1.5; }
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
 <body>
 
 <div class="card">
-    <h2>DATA PROCESSOR</h2>
-    <p class="subtitle">Boundary Grouping & Capacity Check</p>
-    
+    <h2>ODC COUNTER</h2>
+    <p class="subtitle">Hitung Jumlah ODC per Boundary</p>
+
     <div class="input-box">
         <label>File Boundary</label>
         <input type="file" id="boundaryFile" accept=".kmz,.kml">
     </div>
 
     <div class="input-box">
-        <label>File Home Pass</label>
-        <input type="file" id="hpFile" accept=".kmz,.kml">
+        <label>File ODC</label>
+        <input type="file" id="odcFile" accept=".kmz,.kml">
     </div>
 
-    <button onclick="prosesData()">Eksekusi Data</button>
-    <div id="log"></div>
+    <button id="btnHitung" onclick="hitung()">Hitung ODC</button>
+    <div id="result"></div>
 </div>
 
 <script>
+    // ---------- Util ----------
+    function esc(s) {
+        return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    // Ambil elemen KML tanpa peduli namespace/prefix (Placemark, kml:Placemark, dll)
+    function els(node, tag) {
+        return Array.from(node.getElementsByTagNameNS('*', tag));
+    }
+
+    // Ambil <name> yang langsung di bawah Placemark (bukan dari elemen anak lain)
+    function childText(node, tag) {
+        for (const c of node.children) {
+            if (c.localName === tag) return c.textContent.trim();
+        }
+        return '';
+    }
+
+    function parseCoords(text) {
+        return text.trim().split(/\s+/)
+            .map(c => c.split(',').map(Number))
+            .filter(c => c.length >= 2 && !isNaN(c[0]) && !isNaN(c[1]))
+            .map(c => [c[0], c[1]]);
+    }
+
     function isInside(point, vs) {
-        var x = point[0], y = point[1], inside = false;
-        for (var i = 0, j = vs.length - 1; i < vs.length; j = i++) {
-            var xi = vs[i][0], yi = vs[i][1], xj = vs[j][0], yj = vs[j][1];
-            var intersect = ((yi > y) != (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
+        const x = point[0], y = point[1];
+        let inside = false;
+        for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
+            const xi = vs[i][0], yi = vs[i][1], xj = vs[j][0], yj = vs[j][1];
+            const intersect = ((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi);
             if (intersect) inside = !inside;
         }
         return inside;
     }
 
+    // ---------- Baca file ----------
     async function getKml(file) {
-        if (file.name.endsWith('.kml')) return await file.text();
+        if (file.name.toLowerCase().endsWith('.kml')) return await file.text();
         const zip = await JSZip.loadAsync(file);
-        const kml = Object.keys(zip.files).find(n => n.endsWith('.kml'));
-        return await zip.files[kml].async("string");
+        const names = Object.keys(zip.files).filter(n => n.toLowerCase().endsWith('.kml'));
+        if (!names.length) throw new Error(`Tidak ada file .kml di dalam ${file.name}`);
+        const main = names.find(n => n.toLowerCase().endsWith('doc.kml')) || names[0];
+        return await zip.files[main].async('string');
     }
 
-    function parseKml(xmlText, isPoly = false) {
-        const parser = new DOMParser();
-        const xml = parser.parseFromString(xmlText, "text/xml");
-        const placemarks = Array.from(xml.getElementsByTagName("Placemark"));
-        
-        return placemarks.map(p => {
-            const name = p.getElementsByTagName("name")[0]?.textContent.trim() || "NULL";
-            const coordNode = p.getElementsByTagName("coordinates")[0]?.textContent.trim();
-            if (!coordNode) return null;
-
-            if (isPoly) {
-                const coords = coordNode.split(/\s+/).map(c => c.split(',').slice(0,2).map(Number));
-                return { name, coords };
-            } else {
-                const [lon, lat] = coordNode.split(',').map(Number);
-                return { name, lat, lon, xml: p.outerHTML };
-            }
-        }).filter(item => item !== null);
+    function toXml(text, fileName) {
+        const xml = new DOMParser().parseFromString(text, 'text/xml');
+        if (xml.getElementsByTagName('parsererror').length) {
+            throw new Error(`File ${fileName} bukan KML yang valid`);
+        }
+        return xml;
     }
 
-    async function prosesData() {
-        const bFile = document.getElementById('boundaryFile').files[0];
-        const hFile = document.getElementById('hpFile').files[0];
-        const log = document.getElementById('log');
+    // Boundary: setiap Placemark yang punya Polygon (termasuk MultiGeometry & lubang/inner boundary).
+    // Path (LineString) yang tertutup juga dianggap boundary.
+    function parseBoundaries(xml) {
+        const out = [];
+        els(xml, 'Placemark').forEach((pm, i) => {
+            const name = childText(pm, 'name') || `Boundary ${i + 1}`;
+            const polys = [];
 
-        if (!bFile || !hFile) return alert("Pilih file dulu, Bos!");
-
-        log.style.display = "block";
-        log.innerHTML = "> Memproses...";
-
-        try {
-            const bText = await getKml(bFile);
-            const hText = await getKml(hFile);
-            const boundaries = parseKml(bText, true);
-            const hps = parseKml(hText, false);
-
-            let docKml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Processed Data</name>`;
-            let warnings = [];
-            let logHtml = "";
-
-            boundaries.forEach(poly => {
-                let count = 0;
-                let folderContent = "";
-                
-                hps.forEach(hp => {
-                    if (isInside([hp.lon, hp.lat], poly.coords)) {
-                        folderContent += hp.xml;
-                        count++;
-                    }
-                });
-
-                if (count > 0) {
-                    docKml += `<Folder><name>${poly.name} (${count})</name>${folderContent}</Folder>`;
-                    if (count > 34) {
-                        logHtml += `<div class="alert-item">! ${poly.name}: ${count} HP</div>`;
-                        warnings.push(`${poly.name} (${count})`);
-                    } else {
-                        logHtml += `<div class="success-item">✓ ${poly.name}: ${count} HP</div>`;
-                    }
-                }
+            els(pm, 'Polygon').forEach(pg => {
+                const outerEl = els(pg, 'outerBoundaryIs')[0];
+                const outerC = outerEl && els(outerEl, 'coordinates')[0];
+                if (!outerC) return;
+                const outer = parseCoords(outerC.textContent);
+                const holes = els(pg, 'innerBoundaryIs')
+                    .map(ib => els(ib, 'coordinates')[0])
+                    .filter(Boolean)
+                    .map(c => parseCoords(c.textContent));
+                if (outer.length >= 3) polys.push({ outer, holes });
             });
 
-            docKml += `</Document></kml>`;
-            log.innerHTML = logHtml;
-
-            if (warnings.length > 0) {
-                alert("PERINGATAN: Kapasitas Melebihi 34 HP!\n\n" + warnings.join("\n"));
+            if (!polys.length) {
+                els(pm, 'LineString').forEach(ls => {
+                    const c = els(ls, 'coordinates')[0];
+                    if (!c) return;
+                    const r = parseCoords(c.textContent);
+                    if (r.length < 4) return;
+                    const [a, b] = [r[0], r[r.length - 1]];
+                    const closed = Math.abs(a[0] - b[0]) < 0.00005 && Math.abs(a[1] - b[1]) < 0.00005;
+                    if (closed) polys.push({ outer: r, holes: [] });
+                });
             }
 
-            const zipOut = new JSZip();
-            zipOut.file("doc.kml", docKml);
-            
-            if (hFile.name.endsWith('.kmz')) {
-                const zipIn = await JSZip.loadAsync(hFile);
-                for (const path in zipIn.files) {
-                    if (path.startsWith('files/') || path.startsWith('images/')) {
-                        zipOut.file(path, await zipIn.files[path].async("blob"));
-                    }
-                }
+            if (polys.length) out.push({ name, polys });
+        });
+        return out;
+    }
+
+    // ODC: setiap Placemark yang berupa titik (Point)
+    function parsePoints(xml) {
+        const out = [];
+        els(xml, 'Placemark').forEach((pm, i) => {
+            const pt = els(pm, 'Point')[0];
+            if (!pt) return;
+            const c = els(pt, 'coordinates')[0];
+            if (!c) return;
+            const xy = parseCoords(c.textContent)[0];
+            if (!xy) return;
+            out.push({ name: childText(pm, 'name') || `Titik ${i + 1}`, lon: xy[0], lat: xy[1] });
+        });
+        return out;
+    }
+
+    function inBoundary(p, b) {
+        const pt = [p.lon, p.lat];
+        return b.polys.some(poly => isInside(pt, poly.outer) && !poly.holes.some(h => isInside(pt, h)));
+    }
+
+    // ---------- Proses ----------
+    async function hitung() {
+        const bFile = document.getElementById('boundaryFile').files[0];
+        const oFile = document.getElementById('odcFile').files[0];
+        const result = document.getElementById('result');
+        const btn = document.getElementById('btnHitung');
+
+        if (!bFile || !oFile) return alert('Pilih file Boundary dan ODC dulu, Bos!');
+
+        btn.disabled = true;
+        btn.textContent = 'Menghitung...';
+        result.style.display = 'block';
+        result.innerHTML = '<div class="note">Memproses...</div>';
+
+        try {
+            const boundaries = parseBoundaries(toXml(await getKml(bFile), bFile.name));
+            const odcs = parsePoints(toXml(await getKml(oFile), oFile.name));
+
+            if (!boundaries.length) throw new Error('Tidak ditemukan polygon boundary di file Boundary');
+            if (!odcs.length) throw new Error('Tidak ditemukan titik (Point) di file ODC');
+
+            const insideAny = new Set();
+            let overlap = 0;
+            const hitCount = new Map();
+
+            const rows = boundaries.map(b => {
+                const list = odcs.filter(p => inBoundary(p, b));
+                list.forEach(p => {
+                    insideAny.add(p);
+                    hitCount.set(p, (hitCount.get(p) || 0) + 1);
+                });
+                return { name: b.name, list };
+            });
+            hitCount.forEach(n => { if (n > 1) overlap++; });
+
+            const outside = odcs.filter(p => !insideAny.has(p));
+
+            let html = `
+                <div class="stats">
+                    <div class="stat"><div class="num">${odcs.length}</div><div class="lbl">Total ODC</div></div>
+                    <div class="stat"><div class="num">${insideAny.size}</div><div class="lbl">Di dalam boundary</div></div>
+                    <div class="stat"><div class="num">${outside.length}</div><div class="lbl">Di luar boundary</div></div>
+                </div>
+                <div class="section-title">Per Boundary (${boundaries.length})</div>
+                <div class="list">`;
+
+            rows.forEach(r => {
+                html += `
+                    <details class="${r.list.length ? '' : 'zero'}">
+                        <summary><span class="name">${esc(r.name)}</span><span class="count">${r.list.length}</span></summary>
+                        ${r.list.length ? `<div class="odc-names">${r.list.map(p => esc(p.name)).join('<br>')}</div>` : ''}
+                    </details>`;
+            });
+            html += `</div>`;
+
+            if (outside.length) {
+                html += `
+                    <div class="list">
+                        <details class="outside">
+                            <summary><span class="name">Di luar semua boundary</span><span class="count">${outside.length}</span></summary>
+                            <div class="odc-names">${outside.map(p => esc(p.name)).join('<br>')}</div>
+                        </details>
+                    </div>`;
             }
 
-            const result = await zipOut.generateAsync({type:"blob"});
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(result);
-            a.download = "GROUPING_SLATE_EDITION.kmz";
-            a.click();
+            if (overlap) {
+                html += `<div class="note">Catatan: ${overlap} ODC berada di lebih dari satu boundary (boundary saling tumpang tindih), jadi ikut terhitung di masing-masing boundary.</div>`;
+            }
 
+            result.innerHTML = html;
         } catch (e) {
-            log.innerHTML = "ERROR: " + e.message;
+            result.innerHTML = `<div class="error">ERROR: ${esc(e.message)}</div>`;
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Hitung ODC';
         }
     }
 </script>
