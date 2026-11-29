@@ -367,8 +367,8 @@
                     <span><input type="number" id="tolB" value="10" min="0" step="1" title="ODC yang sejauh ini atau lebih dekat ke kabel lama dianggap sudah tersambung"><span class="unit">m</span></span>
                 </div>
                 <div class="opt">
-                    <label for="jcPenalty" title="Supaya JC di kabel lama tidak kebanyakan: ODC lebih memilih ikut cabang baru yang sudah ada, selama jalurnya tidak lebih panjang dari angka ini dibanding sambung langsung ke kabel lama.">Hemat JC, boleh memutar sampai</label>
-                    <span><input type="number" id="jcPenalty" value="200" min="0" step="50"><span class="unit">m</span></span>
+                    <label for="jcPenalty" title="Supaya JC di kabel lama tidak kebanyakan: kabel 24C terus ditarik ke ODC berikutnya, selama jalurnya tidak lebih panjang dari angka ini dibanding membuat 24C baru dari kabel lama.">Hemat JC, boleh memutar sampai</label>
+                    <span><input type="number" id="jcPenalty" value="300" min="0" step="50"><span class="unit">m</span></span>
                 </div>
                 <div class="opt-block">
                     <span>Cabang baru boleh disambung ke kabel</span>
@@ -377,7 +377,7 @@
                         <label><input type="checkbox" value="144" checked>144C</label>
                         <label><input type="checkbox" value="96" checked>96C</label>
                         <label><input type="checkbox" value="48" checked>48C</label>
-                        <label><input type="checkbox" value="24" checked>24C</label>
+                        <label><input type="checkbox" value="24">24C</label>
                     </div>
                 </div>
                 <div class="opt" style="margin-top:12px">
@@ -829,9 +829,9 @@
     //  MODE BUAT FEEDER
     //  1. ODC yang sudah menempel di kabel lama dianggap tersambung.
     //  2. Sisa core tiap kabel lama dihitung dari ODC di kabel itu + cabangnya.
-    //  3. Jalan (OpenStreetMap / file jalan) jadi graf. ODC terdekat disambung dulu;
-    //     ODC berikutnya boleh ikut cabang baru yang sudah ada (hemat JC).
-    //  4. Pohon jalur jadi kabel menerus; ukuran = kabel terkecil yang muat + cadangan.
+    //  3. Jalan (OpenStreetMap / file jalan) jadi graf. Tiap 24C ditarik dari kabel lama
+    //     ke ODC terdekat, lalu dari ujungnya ke ODC terdekat berikutnya, sampai 20 ODC.
+    //  4. 24C yang searah dari JC yang sama digabung jadi pengumpan 48C/96C/144C.
     // =====================================================================
     const NEW_SIZES = [24, 48, 96, 144];
     const FALLBACK_COLOR = { 24: '#2E9B57', 48: '#E8772E', 96: '#7B4FC9', 144: '#1F5FBF', 288: '#D23B3B' };
@@ -839,7 +839,10 @@
     const MAX_DROP = 100;     // jarak maksimal ODC ke jalan (m)
     const BEND_DROP = 20;     // ODC sejauh ini dari jalan: kabel dibelokkan lewat ODC
     const DENSIFY = 20;       // jalan dipecah tiap 20 m supaya titik sambung rapat
-    const SPUR_MAX = 150;     // cabang 24C sependek ini dilewati pulang-pergi oleh kabel yang sama
+    const HOP_FREE = 150;     // ODC berikutnya sedekat ini dari ujung 24C: selalu ditarik dengan kabel yang sama
+    const MAX_HOP = 1500;     // batas cari ODC berikutnya dari ujung kabel (m)
+    const REUSE_COST = 5;     // jalan yang sudah ada kabel barunya: dianggap 5x lebih panjang
+    const BRANCH_COST = 30;   // 24C baru bercabang dari jalur kabel baru lain (jadi pengumpan): biaya JC kecil
     let roadCache = { key: '', polys: null, source: '' };
 
     function sizeOf(f) {
@@ -960,9 +963,40 @@
         throw new Error('Data jalan dari OpenStreetMap tidak bisa diambil. Cek koneksi internet lalu coba lagi beberapa saat, atau isi file jalan sendiri.');
     }
 
+    // garis jalan dari file yang bersilangan dibuat jadi simpang (titik silang ditambahkan ke kedua garis)
+    function nodeCrossings(polys) {
+        const segs = [], idx = new SegIndex(60);
+        polys.forEach((pl, pi) => { for (let i = 0; i < pl.length - 1; i++) { const s = { ax: pl[i][0], ay: pl[i][1], bx: pl[i + 1][0], by: pl[i + 1][1], pi, i, cuts: [] }; segs.push(s); idx.add(s); } });
+        const seen = new Set();
+        idx.m.forEach(cell => {
+            for (let a = 0; a < cell.length; a++) for (let b = a + 1; b < cell.length; b++) {
+                const s = cell[a], t = cell[b];
+                if (s.pi === t.pi && Math.abs(s.i - t.i) < 2) continue;
+                const key = s.pi + ':' + s.i + '|' + t.pi + ':' + t.i; if (seen.has(key)) continue; seen.add(key);
+                const rx = s.bx - s.ax, ry = s.by - s.ay, qx = t.bx - t.ax, qy = t.by - t.ay, den = rx * qy - ry * qx;
+                if (Math.abs(den) < 1e-9) continue;
+                const u = ((t.ax - s.ax) * qy - (t.ay - s.ay) * qx) / den, v = ((t.ax - s.ax) * ry - (t.ay - s.ay) * rx) / den;
+                if (u <= 0.001 || u >= 0.999 || v <= 0.001 || v >= 0.999) continue;
+                const p = [s.ax + u * rx, s.ay + u * ry];
+                s.cuts.push([u, p]); t.cuts.push([v, p]);
+            }
+        });
+        const bySeg = new Map(segs.map(s => [s.pi + ':' + s.i, s]));
+        return polys.map((pl, pi) => {
+            const out = [pl[0]];
+            for (let i = 0; i < pl.length - 1; i++) {
+                const s = bySeg.get(pi + ':' + i);
+                s.cuts.sort((x, y) => x[0] - y[0]).forEach(c => out.push(c[1]));
+                out.push(pl[i + 1]);
+            }
+            return out;
+        });
+    }
+
     function buildGraph(polys, P, snapEnds) {
         const nx = [], ny = [], adj = [], edges = [], isDrop = [], key = new Map();
         const idx = new SegIndex(40);
+        if (snapEnds) polys = nodeCrossings(polys.map(pl => pl.map(([lo, la]) => P.f(lo, la)))).map(pl => pl.map(([x, y]) => P.b(x, y)));
         const node = (x, y) => {
             const k = Math.round(x * 2) + ',' + Math.round(y * 2);
             let id = key.get(k);
@@ -1012,7 +1046,7 @@
         return { nx, ny, adj, edges, isDrop, node, freeNode, addEdge, attach };
     }
 
-    function dijkstra(G, sources) {
+    function dijkstra(G, sources, mult) {
         const N = G.nx.length;
         const dist = new Float64Array(N).fill(Infinity), pred = new Int32Array(N).fill(-1), src = new Int32Array(N).fill(-1);
         const h = new MinHeap();
@@ -1021,7 +1055,7 @@
             const [d, u] = h.pop();
             if (d > dist[u]) continue;
             for (const eid of G.adj[u]) {
-                const e = G.edges[eid]; const v = e.a === u ? e.b : e.a; const nd = d + e.w;
+                const e = G.edges[eid]; const v = e.a === u ? e.b : e.a; const nd = d + e.w * (mult ? mult[eid] : 1);
                 if (nd < dist[v]) { dist[v] = nd; pred[v] = u; src[v] = src[u]; h.push(nd, v); }
             }
         }
@@ -1138,14 +1172,19 @@
         A.unserved.forEach(o => {
             const r = G.attach(o.xy[0], o.xy[1], MAX_DROP);
             if (!r) { failed.push({ o, why: `lebih dari ${MAX_DROP} m dari jalan` }); return; }
+            o.p = r.p;
             if (r.d < 1) { o.node = r.p; o.drop = 0; }
             else { o.node = G.freeNode(o.xy[0], o.xy[1]); G.isDrop[o.node] = true; G.addEdge(o.node, r.p); o.drop = r.d; }
             pending.push(o);
         });
 
-        // ----- rute: pohon kabel bertahap (ODC terdekat dulu, ikut cabang yang sudah ada kalau bisa) -----
+        // ----- rute: kabel 24C ditarik seperti gambar manual -----
+        // Satu 24C mulai dari kabel lama (JC), lalu terus menyambung ke ODC terdekat dari ujungnya
+        // sampai penuh (20 ODC) atau ODC berikutnya lebih murah dibuatkan 24C baru dari kabel lama.
+        // 24C yang keluar dari JC yang sama dan lewat jalan yang sama digabung jadi 48C/96C/144C.
         showProgress('Mencari rute lewat jalan…'); await tick();
-        const usable = A.usable, BRANCH_MAX = usable(144);
+        const usable = A.usable, CAP24 = usable(24), BRANCH_MAX = usable(144);
+        const perChain = Math.max(1, Math.floor(CAP24 / opt.cores + 1e-9));
         const eligible = new Set(feeders.filter(f => f.size && opt.taps.has(f.size)).map(f => f.id));
         const open = new Set([...eligible].filter(c => avail(c) >= opt.cores));
         const N = G.nx.length;
@@ -1161,152 +1200,232 @@
         // bisa dicapai lewat jalan atau tidak (tanpa melihat kapasitas), untuk alasan gagal
         const reach = eligible.size ? dijkstra(G, computeTaps(eligible)).dist : new Float64Array(N).fill(Infinity);
 
-        const dist = new Float64Array(N), pred = new Int32Array(N), owner = new Int32Array(N), tapOf = new Int32Array(N);
-        let taps = [];
-        const trees = [];
-        const relax = h => {
-            while (h.size) {
-                const [d, u] = h.pop();
-                if (d > dist[u]) continue;
-                for (const eid of G.adj[u]) {
-                    const e = G.edges[eid]; const v = e.a === u ? e.b : e.a; const nd = d + e.w;
-                    if (nd < dist[v]) { dist[v] = nd; pred[v] = u; owner[v] = owner[u]; tapOf[v] = tapOf[u]; h.push(nd, v); }
+        const left = new Set(pending);
+        const odcAt = new Map();
+        pending.forEach(o => { if (!odcAt.has(o.node)) odcAt.set(o.node, []); odcAt.get(o.node).push(o); });
+        const byRoad = new Map();   // ODC dekat jalan (≤ BEND_DROP), dicari dari titik jalannya
+        pending.forEach(o => { if (o.drop <= BEND_DROP) { if (!byRoad.has(o.p)) byRoad.set(o.p, []); byRoad.get(o.p).push(o); } });
+        const groupLoad = new Map();   // core per JC (semua kabel baru yang keluar dari JC itu)
+        // jalan yang sudah dilewati kabel baru dibuat mahal, supaya tidak ada dua kabel di jalan yang sama
+        const mult = new Float64Array(G.edges.length).fill(1);
+        const edgeOf = (u, v) => G.adj[u].find(eid => { const e = G.edges[eid]; return (e.a === u && e.b === v) || (e.b === u && e.a === v); });
+        const markUsed = c => { for (let i = Math.max(1, c.first + 1); i < c.nodes.length; i++) { const e = edgeOf(c.nodes[i - 1], c.nodes[i]); if (e !== undefined) mult[e] = REUSE_COST; } };
+        // titik awal 24C baru: JC baru di kabel lama, atau titik di jalur awal kabel baru lain
+        // (bagian yang dipakai bersama nanti jadi 48C/96C/144C)
+        const fromTaps = () => {
+            const src = computeTaps(open).map(t => ({ ...t, d0: t.d0 + opt.jcPenalty, kind: 'tap' }));
+            chains.forEach((c, ci) => {
+                if (!open.has(c.cable) || (groupLoad.get(c.nodes[0]) || 0) + opt.cores > BRANCH_MAX) return;
+                for (let i = 0; i <= c.clean; i++) if (!G.isDrop[c.nodes[i]]) src.push({ node: c.nodes[i], d0: BRANCH_COST, kind: 'branch', chain: ci, idx: i });
+            });
+            const tapOnly = src.filter(x => x.kind === 'tap');
+            return { taps: src, R: dijkstra(G, src, mult), T: dijkstra(G, tapOnly, mult).dist };
+        };
+        // bagian awal kabel yang tidak pernah dilewati ulang (abaikan belokan ke ODC dan kembali)
+        const cleanEnd = c => {
+            const skip = new Set();
+            for (let i = 1; i < c.nodes.length - 1; i++) if (G.isDrop[c.nodes[i]] && c.nodes[i - 1] === c.nodes[i + 1]) { skip.add(i); skip.add(i + 1); }
+            const lastIdx = new Map();
+            c.nodes.forEach((u, i) => { if (!skip.has(i)) lastIdx.set(u, i); });
+            let j = 0;
+            while (j < c.nodes.length && (skip.has(j) || lastIdx.get(c.nodes[j]) === j)) j++;
+            return j - 1;
+        };
+        // ODC yang dilewati kabel ikut diambil (kabel dibelokkan lewat ODC itu)
+        const pickUp = (ch, fromIdx) => {
+            for (let i = fromIdx; i < ch.nodes.length && ch.odcs.length < perChain; i++) {
+                for (const o of (byRoad.get(ch.nodes[i]) || [])) {
+                    if (!left.has(o) || ch.odcs.length >= perChain || avail(ch.cable) < opt.cores) continue;
+                    ch.odcs.push(o); ch.at.push(i); ch.bend.set(i, o); left.delete(o); consume(ch.cable, opt.cores);
                 }
             }
+            // urutkan ulang supaya ODC tercatat sesuai urutan di sepanjang kabel
+            const ord = ch.at.map((a, j) => [a, j]).sort((x, y) => x[0] - y[0]);
+            ch.odcs = ord.map(([, j]) => ch.odcs[j]); ch.at = ord.map(([a]) => a);
         };
-        const fullRun = () => {
-            dist.fill(Infinity); pred.fill(-1); owner.fill(-1); tapOf.fill(-1);
-            taps = computeTaps(open);
-            const h = new MinHeap();
-            taps.forEach((t, i) => {
-                const d = t.d0 + opt.jcPenalty;
-                if (d < dist[t.node]) { dist[t.node] = d; tapOf[t.node] = i; owner[t.node] = -1; h.push(d, t.node); }
-            });
-            trees.forEach(tr => {
-                if (!tr.open) return;
-                tr.nodes.forEach((_, u) => { if (!G.isDrop[u]) { dist[u] = 0; pred[u] = -1; owner[u] = tr.id; tapOf[u] = -1; h.push(0, u); } });
-            });
-            relax(h);
-        };
-        const addSources = (nodes, id) => {
-            const h = new MinHeap();
-            nodes.forEach(u => { dist[u] = 0; pred[u] = -1; owner[u] = id; tapOf[u] = -1; h.push(0, u); });
-            relax(h);
+        // jalan terpendek dari ujung kabel ke ODC belum tersambung yang paling dekat
+        const nearestFrom = (src, maxD, own) => {
+            const dist = new Map([[src, 0]]), pred = new Map(), h = new MinHeap();
+            h.push(0, src);
+            while (h.size) {
+                const [d, u] = h.pop();
+                if (d > dist.get(u)) continue;
+                if (d > maxD) break;
+                const here = u !== src && (odcAt.get(u) || []).find(o => left.has(o));
+                if (here) { const path = []; for (let v = u; v !== undefined; v = pred.get(v)) path.push(v); return { o: here, d, path: path.reverse() }; }
+                for (const eid of G.adj[u]) {
+                    const e = G.edges[eid]; const v = e.a === u ? e.b : e.a; const nd = d + e.w * (own && own.has(eid) ? 1 : mult[eid]);
+                    if (nd < (dist.has(v) ? dist.get(v) : Infinity)) { dist.set(v, nd); pred.set(v, u); h.push(nd, v); }
+                }
+            }
+            return null;
         };
 
-        const accepted = [];
-        const left = new Set(pending);
+        // ----- urutan ODC dalam satu 24C dioptimalkan supaya kabelnya sependek mungkin -----
+        const localDij = (src, targets) => {
+            const want = new Set(targets); want.delete(src);
+            const dist = new Map([[src, 0]]), pred = new Map(), h = new MinHeap();
+            h.push(0, src);
+            while (h.size && want.size) {
+                const [d, u] = h.pop();
+                if (d > dist.get(u)) continue;
+                want.delete(u);
+                if (d > 8000) break;
+                for (const eid of G.adj[u]) {
+                    const e = G.edges[eid]; const v = e.a === u ? e.b : e.a; const nd = d + e.w * mult[eid];
+                    if (nd < (dist.has(v) ? dist.get(v) : Infinity)) { dist.set(v, nd); pred.set(v, u); h.push(nd, v); }
+                }
+            }
+            return { dist, pred };
+        };
+        const pathOf = (D, src, dst) => { const p = []; for (let v = dst; v !== undefined; v = D.pred.get(v)) { p.push(v); if (v === src) break; } return p[p.length - 1] === src ? p.reverse() : null; };
+        const refineChain = ch => {
+            const si = Math.max(0, ch.first), s0 = ch.nodes[si];
+            const pts = [s0, ...ch.odcs.map(o => o.node)];
+            if (ch.odcs.length < 2) return;
+            const D = pts.map(p => localDij(p, pts));
+            const d = (i, j) => { const v = D[i].dist.get(pts[j]); return v === undefined ? 1e9 : v; };
+            const cost = ord => { let c = d(0, ord[0]); for (let k = 1; k < ord.length; k++) c += d(ord[k - 1], ord[k]); return c; };
+            const old = ch.odcs.map((_, k) => k + 1);
+            let ord = old.slice(), best = cost(ord), improved = true, guard = 0;
+            while (improved && guard++ < 200) {
+                improved = false;
+                for (let i = 0; i < ord.length - 1; i++) for (let j = i + 1; j < ord.length; j++) {     // 2-opt (ujung bebas)
+                    const cand = ord.slice(0, i).concat(ord.slice(i, j + 1).reverse(), ord.slice(j + 1));
+                    const c = cost(cand); if (c < best - 0.5) { ord = cand; best = c; improved = true; }
+                }
+                for (let i = 0; i < ord.length; i++) for (let j = 0; j < ord.length; j++) {           // pindah satu ODC
+                    if (i === j) continue;
+                    const cand = ord.slice(); const [x] = cand.splice(i, 1); cand.splice(j, 0, x);
+                    const c = cost(cand); if (c < best - 0.5) { ord = cand; best = c; improved = true; }
+                }
+            }
+            if (best >= cost(old) - 0.5) return;
+            const nodes = ch.nodes.slice(0, si + 1), at = [], odcs = [];
+            let prev = 0;
+            for (const k of ord) {
+                const p = pathOf(D[prev], pts[prev], pts[k]);
+                if (!p) return;                           // jalur tidak ketemu: pakai urutan lama
+                nodes.push(...p.slice(1)); at.push(nodes.length - 1); odcs.push(ch.odcs[k - 1]); prev = k;
+            }
+            ch.nodes = nodes; ch.at = at; ch.odcs = odcs;
+            [...ch.bend.keys()].forEach(i => { if (i > si) ch.bend.delete(i); });
+        };
+
+        const chains = [];
         let reruns = 0;
-        if (open.size) fullRun();
-        while (left.size && open.size) {
+        let start = null;
+        if (open.size) start = fromTaps();
+        while (start && left.size && open.size) {
+            // ODC belum tersambung yang paling dekat ke kabel (lama atau baru): awal 24C baru
             let o = null, bd = Infinity;
-            for (const x of left) if (dist[x.node] < bd) { bd = dist[x.node]; o = x; }
+            for (const x of left) { const d = start.R.dist[x.node]; if (d < bd) { bd = d; o = x; } }
             if (!o) break;
-            const path = [];
-            for (let u = o.node; ; u = pred[u]) { path.push(u); if (pred[u] === -1) break; }
-            const end = path[path.length - 1];
-            let tr = owner[end] >= 0 ? trees[owner[end]] : null;
-            const tap = tr ? tr.tap : taps[tapOf[end]];
-            if (avail(tap.cable) < opt.cores) {          // kabel lama penuh: tutup, hitung ulang
-                open.delete(tap.cable); trees.forEach(t => { if (t.cable === tap.cable) t.open = false; });
-                reruns++; if (open.size) fullRun(); continue;
+            const sv = start.taps[start.R.src[o.node]];
+            const host = sv.kind === 'branch' ? chains[sv.chain] : null;
+            const tap = host ? host.tap : sv;
+            if (avail(tap.cable) < opt.cores) {              // kabel lama penuh: cari kabel lain
+                open.delete(tap.cable); reruns++;
+                start = open.size ? fromTaps() : null; continue;
             }
-            if (tr && tr.load + opt.cores > BRANCH_MAX) { // cabang sudah sebesar 144C: buat cabang lain
-                tr.open = false; reruns++; fullRun(); continue;
+            const tail = []; for (let u = o.node; u !== -1; u = start.R.pred[u]) tail.push(u); tail.reverse();
+            const nodes = host ? host.nodes.slice(0, sv.idx + 1).concat(tail.slice(1)) : tail;
+            const ch = { tap, cable: tap.cable, nodes, odcs: [o], at: [nodes.length - 1], bend: new Map(), first: host ? sv.idx : -1 };
+            if (host) host.bend.forEach((b, i) => { if (i <= sv.idx) ch.bend.set(i, b); });
+            const gk = nodes[0];
+            consume(tap.cable, opt.cores); left.delete(o); groupLoad.set(gk, (groupLoad.get(gk) || 0) + opt.cores);
+            const before = ch.odcs.length;
+            pickUp(ch, ch.first + 1);
+            groupLoad.set(gk, groupLoad.get(gk) + (ch.odcs.length - before) * opt.cores);
+            // tarik terus ke ODC terdekat dari ujung kabel
+            const ownEdges = new Set();
+            const addOwn = from => { for (let i = Math.max(1, from); i < ch.nodes.length; i++) { const e = edgeOf(ch.nodes[i - 1], ch.nodes[i]); if (e !== undefined) ownEdges.add(e); } };
+            addOwn(1);
+            while (ch.odcs.length < perChain && left.size && avail(tap.cable) >= opt.cores && groupLoad.get(gk) + opt.cores <= BRANCH_MAX) {
+                const nx = nearestFrom(ch.nodes[ch.nodes.length - 1], MAX_HOP, ownEdges);
+                if (!nx) break;
+                // berhenti hanya kalau 24C baru dari kabel lama lebih hemat daripada menarik terus
+                if (nx.d > HOP_FREE && nx.d > start.T[nx.o.node]) break;
+                const from0 = ch.nodes.length;
+                ch.nodes.push(...nx.path.slice(1)); ch.at.push(ch.nodes.length - 1); ch.odcs.push(nx.o);
+                consume(tap.cable, opt.cores); left.delete(nx.o);
+                const b0 = ch.odcs.length;
+                addOwn(from0);
+                pickUp(ch, from0);
+                groupLoad.set(gk, groupLoad.get(gk) + (ch.odcs.length - b0 + 1) * opt.cores);
             }
-            if (!tr) {
-                tr = { id: trees.length, tap, cable: tap.cable, open: true, root: end, load: 0, nodes: new Map() };
-                tr.nodes.set(end, { parent: -1, children: [], load: 0, odc: null });
-                trees.push(tr);
-            }
-            for (let i = path.length - 2; i >= 0; i--) {
-                const v = path[i], par = path[i + 1];
-                if (!tr.nodes.has(v)) { tr.nodes.set(v, { parent: par, children: [], load: 0, odc: null }); tr.nodes.get(par).children.push(v); }
-            }
-            tr.nodes.get(o.node).odc = o;
-            for (let v = o.node; v !== -1; v = tr.nodes.get(v).parent) tr.nodes.get(v).load += opt.cores;
-            tr.load += opt.cores;
-            consume(tap.cable, opt.cores);
-            accepted.push({ o, tree: tr.id });
-            left.delete(o);
-            addSources(path.filter(v => !G.isDrop[v]), tr.id);
+            refineChain(ch);
+            ch.clean = cleanEnd(ch);
+            markUsed(ch);
+            chains.push(ch);
+            start = fromTaps();
         }
         left.forEach(o => failed.push({
             o, why: !isFinite(reach[o.node]) ? 'tidak ada jalan yang tersambung ke kabel'
                 : 'kabel lama di jalurnya sudah penuh'
         }));
+        const accepted = chains.flatMap(c => c.odcs.map(o => ({ o })));
 
-        // ----- pohon → garis kabel (menerus seperti gambar manual: jalur utama lanjut, cabang jadi kabel sendiri) -----
+        // ----- 24C yang searah dari JC yang sama → kabel pengumpan -----
         const sizeFor = l => { const c = Math.ceil(l - 1e-9); for (const s of NEW_SIZES) if (c <= usable(s)) return s; return 144; };
-        const lines = [], jcs = [];
-        trees.forEach(tr => {
-            if (tr.load <= 0) return;
-            const rec = u => tr.nodes.get(u);
-            const isDropLeaf = u => { const r = rec(u); return r.children.length === 0 && r.odc && G.isDrop[u]; };
-            const absorbed = new Map();
-            tr.nodes.forEach((r, u) => { const d = r.children.find(c => isDropLeaf(c) && rec(c).odc.drop <= BEND_DROP); if (d !== undefined) absorbed.set(u, d); });
-            const pos = u => { const a = absorbed.get(u); const w = a !== undefined ? a : u; return [G.nx[w], G.ny[w]]; };
-            const kidsOf = u => rec(u).children.filter(c => c !== absorbed.get(u));
-            // panjang total cabang di bawah tiap titik (untuk kabel 24C yang masuk gang lalu balik)
-            const sub = new Map();
-            const subLen = u => {
-                if (sub.has(u)) return sub.get(u);
-                let L = 0; const st = [[u, 0]], order = [];
-                while (st.length) { const [v] = st.pop(); order.push(v); kidsOf(v).forEach(c => st.push([c, 0])); }
-                for (let i = order.length - 1; i >= 0; i--) {
-                    const v = order[i]; let t = 0; const pv = pos(v);
-                    kidsOf(v).forEach(c => { const pc = pos(c); t += Math.hypot(pc[0] - pv[0], pc[1] - pv[1]) + sub.get(c); });
-                    sub.set(v, t);
+        const xy = u => [G.nx[u], G.ny[u]];
+        // titik garis per kabel: jalan yang dekat ODC digeser ke ODC; jalan→ODC→jalan dibuat lewat ODC saja
+        chains.forEach(c => {
+            c.pts = c.nodes.map((u, i) => { const b = c.bend.get(i); return b ? b.xy : xy(u); });
+            for (let i = 1; i < c.nodes.length - 1; i++) {
+                if (G.isDrop[c.nodes[i]] && c.nodes[i - 1] === c.nodes[i + 1]) {
+                    const o = (odcAt.get(c.nodes[i]) || [])[0];
+                    if (o && o.drop <= BEND_DROP) { c.pts[i - 1] = c.pts[i]; c.pts[i + 1] = c.pts[i]; }
                 }
-                return sub.get(u);
-            };
-            const outBack = (c, back, coords, odcList) => {
-                const st = [{ u: c, i: -1 }];
-                while (st.length) {
-                    const top = st[st.length - 1];
-                    if (top.i === -1) {
-                        coords.push(pos(top.u));
-                        const r = rec(top.u); if (r.odc) odcList.push(r.odc);
-                        const ab = absorbed.get(top.u); if (ab !== undefined) odcList.push(rec(ab).odc);
-                        top.kids = kidsOf(top.u); top.i = 0;
-                    }
-                    if (top.i < top.kids.length) { st.push({ u: top.kids[top.i++], i: -1 }); }
-                    else { st.pop(); coords.push(st.length ? pos(st[st.length - 1].u) : back); }
-                }
-            };
-            const start = [tr.tap.px, tr.tap.py];
-            jcs.push({ xy: start, cable: feeders[tr.cable] });
-            const queue = [{ start, u: tr.root, tap: true }];
-            while (queue.length) {
-                const q = queue.shift();
-                const size = sizeFor(rec(q.u).load);
-                const coords = [q.start], odcList = [];
-                let cur = q.u;
-                while (true) {
-                    const r = rec(cur);
-                    coords.push(pos(cur));
-                    if (r.odc) odcList.push(r.odc);
-                    const ab = absorbed.get(cur); if (ab !== undefined) odcList.push(rec(ab).odc);
-                    const kids = r.children.filter(c => c !== ab);
-                    const cont = kids.filter(c => !isDropLeaf(c)).sort((a, b) => rec(b).load - rec(a).load);
-                    let main = cont.length && sizeFor(rec(cont[0]).load) === size ? cont[0] : undefined;
-                    // kabel 24C yang tinggal menuju ODC jauh dari jalan: kabel diteruskan ke ODC itu
-                    if (main === undefined && !cont.length && size === 24) main = kids.find(isDropLeaf);
-                    kids.forEach(c => {
-                        if (c === main) return;
-                        // kabel 24C: cabang pendek dilewati pulang-pergi, seperti gambar manual
-                        if (size === 24 && main !== undefined && subLen(c) + Math.hypot(pos(c)[0] - pos(cur)[0], pos(c)[1] - pos(cur)[1]) <= SPUR_MAX) {
-                            outBack(c, pos(cur), coords, odcList);
-                        } else queue.push({ start: pos(cur), u: c });
-                    });
-                    if (main === undefined) break;
-                    cur = main;
-                }
-                const load = rec(q.u).load;
-                const simple = simplify(coords, 1);
-                lines.push({ size, coords: simple, len: polyLen(simple), load, odcs: odcList, tap: q.tap ? feeders[tr.cable] : null, tree: tr.id });
             }
         });
+        const ptOf = (c, i) => c.pts[i];
+        const loadAfter = (c, i) => c.at.filter(x => x > i).length * opt.cores;
+        const odcsIn = (c, a, b) => c.odcs.filter((_, j) => c.at[j] > a && c.at[j] <= b);
+        const lines = [], jcs = [];
+        // group: kabel-kabel yang sama persis sampai titik ke-`from`; startXY: titik awal garis
+        const emit = (group, from, startXY, tap, parent, cont) => {
+            const load = group.reduce((s, c) => s + loadAfter(c, from), 0);
+            if (group.length === 1 || sizeFor(load) === 24) {
+                // muat di satu 24C: kabel terberat jalan terus, yang lain bercabang di titik pisahnya
+                const heavy = group.reduce((a, b) => loadAfter(b, from) > loadAfter(a, from) ? b : a);
+                const line = { size: 24, coords: [startXY, ...heavy.pts.slice(from + 1)], load,
+                    odcs: odcsIn(heavy, from, Infinity), tap: tap ? feeders[tap.cable] : null, from: parent ? parent.size : 'kabel lama' };
+                lines.push(line);
+                group.forEach(c => {
+                    if (c === heavy) return;
+                    let d = from + 1; while (d < c.nodes.length && c.nodes[d] === heavy.nodes[d]) d++;
+                    line.odcs.push(...odcsIn(c, from, d - 1));
+                    if (d < c.nodes.length) emit([c], d - 1, ptOf(c, d - 1), null, line, false);
+                });
+                return;
+            }
+            // bagian yang dilewati semua kabel di grup ini
+            let k = from;
+            while (group.every(c => c.nodes.length > k + 1 && c.nodes[k + 1] === group[0].nodes[k + 1])) k++;
+            const size = sizeFor(load);
+            const seg = group[0].pts.slice(from + 1, k + 1);
+            const on = group.flatMap(c => odcsIn(c, from, k));
+            let line;
+            if (cont && parent && parent.size === size) { parent.coords.push(...seg); parent.odcs.push(...on); line = parent; }
+            else { line = { size, coords: [startXY, ...seg], load, odcs: on, tap: tap ? feeders[tap.cable] : null, from: parent ? parent.size : 'kabel lama' }; lines.push(line); }
+            const subs = new Map();
+            group.forEach(c => { if (c.nodes.length > k + 1) { const n = c.nodes[k + 1]; if (!subs.has(n)) subs.set(n, []); subs.get(n).push(c); } });
+            const ordered = [...subs.values()].sort((a, b) => b.reduce((s, c) => s + loadAfter(c, k), 0) - a.reduce((s, c) => s + loadAfter(c, k), 0));
+            ordered.forEach((sg, i) => emit(sg, k, ptOf(group[0], k), null, line, i === 0));
+        };
+        const byTap = new Map();
+        chains.forEach(c => { const key = c.nodes[0]; if (!byTap.has(key)) byTap.set(key, []); byTap.get(key).push(c); });
+        byTap.forEach(group => {
+            const tap = group[0].tap, start = [tap.px, tap.py];
+            jcs.push({ xy: start, cable: feeders[tap.cable] });
+            emit(group, -1, start, tap, null, false);
+        });
+        lines.forEach(l => {
+            l.coords = l.coords.filter((p, i, a) => i === 0 || Math.hypot(p[0] - a[i - 1][0], p[1] - a[i - 1][1]) > 0.05);
+            l.coords = simplify(l.coords, 1); l.len = polyLen(l.coords);
+        });
+
         if (reruns) notes.push('Ada kabel lama atau cabang baru yang penuh di tengah proses, jadi ODC berikutnya dicarikan sambungan lain yang masih punya core.');
 
         // urut: ukuran besar dulu, lalu panjang
