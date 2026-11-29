@@ -121,6 +121,18 @@
             border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; cursor: pointer;
         }
         .sizes input { width: 14px; height: 14px; accent-color: var(--blue); margin: 0; }
+        .adv > summary {
+            display: flex; align-items: center; gap: 8px; padding: 0;
+            font-weight: 600; font-size: 14px; cursor: pointer;
+        }
+        .adv > summary::after {
+            content: ''; width: 7px; height: 7px; margin-left: auto; margin-right: 4px;
+            border-right: 2px solid #9AA7B2; border-bottom: 2px solid #9AA7B2;
+            transform: rotate(45deg); transition: transform .15s;
+        }
+        .adv[open] > summary::after { transform: rotate(-135deg); }
+        .adv-sub { font-weight: 400; font-size: 13px; color: var(--muted); }
+        .adv-body { padding-top: 14px; }
         .opt-block { margin-top: 10px; font-size: 14px; }
         .opt-block > span { display: block; margin-bottom: 6px; }
 
@@ -319,23 +331,13 @@
                 </label>
             </div>
 
-            <div class="field">
+            <div class="field" id="odcField">
                 <span class="field-label" id="odcLabel">File ODC</span>
                 <label class="drop" id="odcDrop">
                     <input type="file" id="odcFile" accept=".kmz,.kml" aria-labelledby="odcLabel">
                     <span class="drop-file" id="odcName">Pilih atau tarik file .kmz / .kml</span>
                     <span class="drop-hint">Kalau ada folder bernama ODC, hanya titik di folder itu yang dihitung.</span>
                 </label>
-            </div>
-
-            <div class="field" id="roadField" hidden>
-                <span class="field-label" id="roadLabel">File jalan <span class="opt-tag">(tidak wajib)</span></span>
-                <label class="drop" id="roadDrop">
-                    <input type="file" id="roadFile" accept=".kmz,.kml" aria-labelledby="roadLabel">
-                    <span class="drop-file" id="roadName">Kosongkan untuk pakai OpenStreetMap</span>
-                    <span class="drop-hint">Isi kalau mau pakai jalur jalan buatan sendiri (path).</span>
-                </label>
-                <button type="button" class="clear-file" id="roadClear" hidden>Hapus file jalan</button>
             </div>
 
             <div class="options" id="feederOptions">
@@ -354,13 +356,16 @@
             </div>
 
             <div class="options" id="buatOptions">
+              <details class="adv">
+                <summary>Pengaturan <span class="adv-sub">tidak perlu diubah</span></summary>
+                <div class="adv-body">
                 <div class="opt">
                     <label for="coresPerOdc">Core feeder per ODC</label>
                     <span><input type="number" id="coresPerOdc" value="1" min="0.5" step="0.5"><span class="unit"></span></span>
                 </div>
                 <div class="opt">
                     <label for="spare">Cadangan core</label>
-                    <span><input type="number" id="spare" value="20" min="0" max="100" step="5"><span class="unit">%</span></span>
+                    <span><input type="number" id="spare" value="15" min="0" max="100" step="1" title="15% artinya 288C dipakai sampai 250 ODC dan 24C sampai 20 ODC"><span class="unit">%</span></span>
                 </div>
                 <div class="opt">
                     <label for="tolB">Jarak ODC ke kabel lama</label>
@@ -384,6 +389,17 @@
                     <label for="checkCap">Cek sisa core kabel lama</label>
                     <input type="checkbox" id="checkCap" checked>
                 </div>
+                <div class="field" id="roadField" style="margin-top:14px">
+                    <span class="field-label" id="roadLabel">File jalan sendiri <span class="opt-tag">(kalau OpenStreetMap gagal)</span></span>
+                    <label class="drop" id="roadDrop">
+                        <input type="file" id="roadFile" accept=".kmz,.kml" aria-labelledby="roadLabel">
+                        <span class="drop-file" id="roadName">Kosong: jalan diambil dari OpenStreetMap</span>
+                        <span class="drop-hint">Path jalan buatan sendiri.</span>
+                    </label>
+                    <button type="button" class="clear-file" id="roadClear" hidden>Hapus file jalan</button>
+                </div>
+                </div>
+              </details>
             </div>
 
             <button type="button" class="primary" id="btnHitung">Hitung ODC</button>
@@ -417,7 +433,7 @@
     const EMPTY_TEXT = {
         boundary: 'Pilih kedua file di samping, lalu tekan Hitung ODC.',
         feeder: 'Pilih kedua file di samping, lalu tekan Hitung ODC.',
-        buat: 'Pilih file kabel yang sudah ada dan file ODC, lalu tekan Buat jalur feeder. File yang sama boleh dipakai untuk keduanya.'
+        buat: 'Pilih satu file KMZ yang berisi kabel 288 dan titik ODC, lalu tekan Buat jalur feeder. Jalan dan kabel 144/96/48/24 dibuat otomatis.'
     };
     const btnLabel = () => mode === 'buat' ? 'Buat jalur feeder' : 'Hitung ODC';
 
@@ -427,20 +443,21 @@
         $('modeBoundary').setAttribute('aria-pressed', String(m === 'boundary'));
         $('modeFeeder').setAttribute('aria-pressed', String(m === 'feeder'));
         $('modeBuat').setAttribute('aria-pressed', String(m === 'buat'));
-        $('refLabel').textContent = { boundary: 'File boundary', feeder: 'File feeder', buat: 'File kabel yang sudah ada' }[m];
+        $('refLabel').textContent = { boundary: 'File boundary', feeder: 'File feeder', buat: 'File KMZ' }[m];
         $('refHint').textContent = {
             boundary: 'Polygon atau path tertutup sebagai area.',
             feeder: 'Garis feeder. Kalau ada folder yang namanya mengandung "feeder", hanya garis di folder itu yang dipakai.',
-            buat: 'Kabel 288/144/96/48/24 yang sudah kamu gambar. Ukuran dibaca dari nama kabel atau nama foldernya.'
+            buat: 'Satu file berisi kabel 288 dan titik ODC. Kalau ODC ada di file lain, pilih dua file sekaligus (tahan Ctrl).'
         }[m];
         $('intro').textContent = {
             boundary: 'Masukkan file KML/KMZ, lalu lihat berapa ODC yang masuk ke tiap boundary.',
             feeder: 'Masukkan file KML/KMZ, lalu lihat berapa ODC yang menempel di tiap feeder.',
-            buat: 'Masukkan kabel yang sudah ada dan ODC. Untuk ODC yang belum tersambung, jalur kabel baru dibuat lewat jalan, lengkap dengan ukurannya.'
+            buat: 'Masukkan satu KMZ berisi kabel 288 dan ODC. Kabel 144/96/48/24 ke semua ODC dibuat otomatis lewat jalan.'
         }[m];
         $('feederOptions').classList.toggle('show', m === 'feeder');
         $('buatOptions').classList.toggle('show', m === 'buat');
-        $('roadField').hidden = m !== 'buat';
+        $('odcField').hidden = m === 'buat';
+        $('refFile').multiple = m === 'buat';
         $('btnHitung').textContent = btnLabel();
         last = null; lastBuild = null;
         showEmpty();
@@ -460,10 +477,10 @@
     function wireDrop(inputId, dropId, nameId, emptyText) {
         const input = $(inputId), drop = $(dropId), name = $(nameId);
         const update = () => {
-            const f = input.files[0];
-            drop.classList.toggle('has-file', !!f);
-            name.textContent = f ? `${f.name} (${(f.size / 1024).toLocaleString('id-ID', { maximumFractionDigits: 0 })} KB)` : emptyText;
-            if (inputId === 'roadFile') $('roadClear').hidden = !f;
+            const fs = [...input.files];
+            drop.classList.toggle('has-file', fs.length > 0);
+            name.textContent = fs.length ? fs.map(f => `${f.name} (${(f.size / 1024).toLocaleString('id-ID', { maximumFractionDigits: 0 })} KB)`).join(' + ') : emptyText;
+            if (inputId === 'roadFile') $('roadClear').hidden = !fs.length;
         };
         input.addEventListener('change', update);
         ['dragenter', 'dragover'].forEach(e => input.addEventListener(e, () => drop.classList.add('dragover')));
@@ -472,7 +489,7 @@
     }
     wireDrop('refFile', 'refDrop', 'refName', 'Pilih atau tarik file .kmz / .kml');
     wireDrop('odcFile', 'odcDrop', 'odcName', 'Pilih atau tarik file .kmz / .kml');
-    const updateRoad = wireDrop('roadFile', 'roadDrop', 'roadName', 'Kosongkan untuk pakai OpenStreetMap');
+    const updateRoad = wireDrop('roadFile', 'roadDrop', 'roadName', 'Kosong: jalan diambil dari OpenStreetMap');
     $('roadClear').onclick = () => { $('roadFile').value = ''; updateRoad(); };
 
     // ---------- Util ----------
@@ -603,10 +620,11 @@
         return { feeders: out, scopeNames: scope.map(f => childText(f, 'name')) };
     }
 
-    function parsePoints(xml) {
+    // odcOnly: tanpa folder ODC, ambil titik yang namanya ODC saja (JC, tiang, ODP tidak ikut)
+    function parsePoints(xml, odcOnly) {
         const scope = topFolders(xml, /^\s*ODC\b/i);
         const roots = scope.length ? scope : [xml.documentElement];
-        const out = [];
+        let out = [];
         roots.forEach(root => {
             els(root, 'Placemark').forEach(pm => {
                 const pt = els(pm, 'Point')[0];
@@ -616,6 +634,10 @@
                 out.push({ name: childText(pm, 'name') || `Titik ${out.length + 1}`, lon: xy[0], lat: xy[1] });
             });
         });
+        if (odcOnly && !scope.length) {
+            const named = out.filter(o => /ODC/i.test(o.name) && !/ODP/i.test(o.name));
+            if (named.length) out = named;
+        }
         return { odcs: out, scopeNames: scope.map(f => childText(f, 'name')) };
     }
 
@@ -1097,7 +1119,7 @@
         return null;
     }
 
-    async function buatFeeder(refFile, odcFile, roadFile) {
+    async function buatFeeder(files, roadFile) {
         const opt = {
             cores: Math.max(0.01, parseFloat($('coresPerOdc').value) || 1),
             spare: Math.max(0, parseFloat($('spare').value) || 0),
@@ -1108,12 +1130,21 @@
         };
         showProgress('Membaca file…');
         await tick();
-        const refText = await getKml(refFile);
-        const xmlRef = toXml(refText, refFile.name);
-        const { feeders } = parseFeeders(xmlRef);
-        if (!feeders.length) throw new Error('File kabel tidak berisi garis (path).');
-        const { odcs, scopeNames } = parsePoints(toXml(odcFile === refFile ? refText : await getKml(odcFile), odcFile.name));
-        if (!odcs.length) throw new Error('File ODC tidak berisi titik (Point).');
+        // satu file (kabel + ODC) atau beberapa file sekaligus; kabel diambil dari file yang kabelnya paling banyak
+        const docs = [];
+        for (const f of files) { const xml = toXml(await getKml(f), f.name); docs.push({ f, xml, feeders: parseFeeders(xml).feeders }); }
+        const sized = d => d.feeders.filter(x => sizeOf(x)).length;
+        const ref = docs.slice().sort((a, b) => sized(b) - sized(a) || b.feeders.length - a.feeders.length)[0];
+        const refFile = ref.f, xmlRef = ref.xml, feeders = ref.feeders;
+        if (!feeders.length) throw new Error(files.length > 1 ? 'Tidak ada garis kabel (path) di file yang dipilih.' : 'File ini tidak berisi garis kabel (path).');
+        const odcs = [], seenOdc = new Set(), scopeSet = new Set();
+        docs.forEach(d => {
+            const r = parsePoints(d.xml, true);
+            r.scopeNames.forEach(n => scopeSet.add(n));
+            r.odcs.forEach(o => { const k = o.name + '|' + o.lon.toFixed(7) + '|' + o.lat.toFixed(7); if (!seenOdc.has(k)) { seenOdc.add(k); odcs.push(o); } });
+        });
+        const scopeNames = [...scopeSet];
+        if (!odcs.length) throw new Error('Belum ada titik ODC di file ini. Kalau ODC ada di file lain, pilih file kabel dan file ODC sekaligus (tahan Ctrl saat memilih file).');
 
         const lat0 = odcs.reduce((s, o) => s + o.lat, 0) / odcs.length;
         const P = makeProj(lat0);
@@ -1131,9 +1162,9 @@
 
         const avail = c => { if (!opt.checkCap) return Infinity; let m = Infinity; for (let u = c; u >= 0; u = A.parent[u]) m = Math.min(m, A.remaining[u]); return m; };
         const consume = (c, k) => { for (let u = c; u >= 0; u = A.parent[u]) A.remaining[u] -= k; };
-        const failed = [];
+        const failed = [], full = [];
 
-        const base = { opt, notes, served: A.served, unserved: A.unserved, failed, lines: [], jcs: [], feeders, xmlRef, refFile, P };
+        const base = { opt, notes, served: A.served, unserved: A.unserved, failed, full, lines: [], jcs: [], feeders, xmlRef, refFile, P };
         if (!A.unserved.length) return base;
 
         // ----- area & jalan -----
@@ -1200,11 +1231,37 @@
         // bisa dicapai lewat jalan atau tidak (tanpa melihat kapasitas), untuk alasan gagal
         const reach = eligible.size ? dijkstra(G, computeTaps(eligible)).dist : new Float64Array(N).fill(Infinity);
 
-        const left = new Set(pending);
+        // ----- ODC yang paling dekat ke 288C masuk duluan, sampai 288C penuh -----
+        // tiap kabel induk (biasanya 288C) diisi sendiri; ODC ikut kabel induk yang paling dekat lewat jalan
+        const rootOf = c => { let u = c; while (A.parent[u] >= 0) u = A.parent[u]; return u; };
+        const roots = [...new Set([...eligible].map(rootOf))];
+        let chosen = pending;
+        if (opt.checkCap && roots.length) {
+            showProgress('Memilih ODC yang paling dekat ke kabel induk…'); await tick();
+            const room = new Map(roots.map(r => [r, Math.floor(A.remaining[r] / opt.cores + 1e-9)]));
+            const pairs = [];
+            roots.forEach(r => {
+                const cs = new Set([...eligible].filter(c => rootOf(c) === r && avail(c) >= opt.cores));
+                if (!cs.size) return;
+                const D = dijkstra(G, computeTaps(cs)).dist;
+                pending.forEach(o => { if (isFinite(D[o.node])) pairs.push([D[o.node], o, r]); });
+            });
+            pairs.sort((a, b) => a[0] - b[0]);
+            const pick = new Set();
+            pairs.forEach(([, o, r]) => { if (!pick.has(o) && room.get(r) > 0) { pick.add(o); room.set(r, room.get(r) - 1); } });
+            chosen = pending.filter(o => pick.has(o) || !isFinite(reach[o.node]));
+            pending.forEach(o => { if (!pick.has(o) && isFinite(reach[o.node])) full.push({ o, why: 'tidak muat, kabel induk sudah penuh' }); });
+        }
+        const rootSizes = [...new Set(roots.map(r => feeders[r].size))].sort((a, b) => b - a);
+        base.rootLabel = rootSizes.length ? rootSizes.map(s => s + 'C').join('/') : 'kabel induk';
+        base.rootCap = rootSizes.length ? Math.floor(usable(rootSizes[0]) / opt.cores + 1e-9) : 0;
+        base.roots = roots.length;
+
+        const left = new Set(chosen);
         const odcAt = new Map();
-        pending.forEach(o => { if (!odcAt.has(o.node)) odcAt.set(o.node, []); odcAt.get(o.node).push(o); });
+        chosen.forEach(o => { if (!odcAt.has(o.node)) odcAt.set(o.node, []); odcAt.get(o.node).push(o); });
         const byRoad = new Map();   // ODC dekat jalan (≤ BEND_DROP), dicari dari titik jalannya
-        pending.forEach(o => { if (o.drop <= BEND_DROP) { if (!byRoad.has(o.p)) byRoad.set(o.p, []); byRoad.get(o.p).push(o); } });
+        chosen.forEach(o => { if (o.drop <= BEND_DROP) { if (!byRoad.has(o.p)) byRoad.set(o.p, []); byRoad.get(o.p).push(o); } });
         const groupLoad = new Map();   // core per JC (semua kabel baru yang keluar dari JC itu)
         // jalan yang sudah dilewati kabel baru dibuat mahal, supaya tidak ada dua kabel di jalan yang sama
         const mult = new Float64Array(G.edges.length).fill(1);
@@ -1515,6 +1572,15 @@
             });
             top.appendChild(F);
         }
+        if (B.full && B.full.length) {
+            const F = mk('Folder'); F.appendChild(mk('name', `ODC TIDAK MUAT (${B.rootLabel} PENUH)`));
+            B.full.forEach(f => {
+                const pm = mk('Placemark'); pm.appendChild(mk('name', f.o.name));
+                pm.appendChild(mk('description', `Tidak muat: ${B.rootLabel} sudah dipakai ${fmt(B.rootCap)} ODC. Yang dipilih ODC yang paling dekat ke ${B.rootLabel}.`));
+                const g = mk('Point'); g.appendChild(mk('coordinates', `${f.o.lon},${f.o.lat},0`)); pm.appendChild(g); F.appendChild(pm);
+            });
+            top.appendChild(F);
+        }
         if (B.failed.length) {
             const F = mk('Folder'); F.appendChild(mk('name', 'ODC BELUM DAPAT JALUR'));
             B.failed.forEach(f => {
@@ -1565,7 +1631,7 @@
             { maxZoom: 21, maxNativeZoom: 19, attribution: 'Citra &copy; Esri' });
         osm.addTo(m);
         const toLL = xy => { const [lo, la] = B.P.b(xy[0], xy[1]); return [la, lo]; };
-        const gOld = L.layerGroup(), gNew = L.layerGroup(), gOdcOld = L.layerGroup(), gOdcNew = L.layerGroup(), gFail = L.layerGroup(), gJc = L.layerGroup();
+        const gOld = L.layerGroup(), gNew = L.layerGroup(), gOdcOld = L.layerGroup(), gOdcNew = L.layerGroup(), gFail = L.layerGroup(), gFull = L.layerGroup(), gJc = L.layerGroup();
         B.feeders.forEach(f => {
             const col = (styles[f.size] && styles[f.size].color) || '#7A8794';
             f.lines.forEach(l => L.polyline(l.map(([lo, la]) => [la, lo]), { color: col, weight: lineWeight(f.size) - 1, opacity: .5, dashArray: '7 6' })
@@ -1579,15 +1645,16 @@
         B.served.forEach(o => L.circleMarker([o.lat, o.lon], { radius: 2.5, color: '#5E6B76', weight: 1, fillColor: '#A9B6C2', fillOpacity: 1 }).bindTooltip(esc(o.name)).addTo(gOdcOld));
         (B.accepted || []).forEach(a => L.circleMarker([a.o.lat, a.o.lon], { radius: 3, color: '#fff', weight: 1, fillColor: '#14212B', fillOpacity: 1 }).bindTooltip(esc(a.o.name)).addTo(gOdcNew));
         B.failed.forEach(f => L.circleMarker([f.o.lat, f.o.lon], { radius: 4.5, color: '#D9661F', weight: 2, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(`${esc(f.o.name)}: ${esc(f.why)}`).addTo(gFail));
+        (B.full || []).forEach(f => L.circleMarker([f.o.lat, f.o.lon], { radius: 3.5, color: '#7A8794', weight: 1.5, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(`${esc(f.o.name)}: tidak muat, ${esc(B.rootLabel)} penuh`).addTo(gFull));
         B.jcs.forEach(j => L.circleMarker(toLL(j.xy), { radius: 4.5, color: '#14212B', weight: 2, fillColor: '#FCE7A6', fillOpacity: 1 }).bindTooltip(`${esc(j.name)}, ke ${esc(j.cable.name)}`).addTo(gJc));
-        [gOld, gNew, gOdcOld, gOdcNew, gFail, gJc].forEach(g => g.addTo(m));
+        [gOld, gNew, gOdcOld, gOdcNew, gFail, gFull, gJc].forEach(g => g.addTo(m));
         L.control.layers({ 'Peta jalan': osm, 'Satelit': sat },
-            { 'Kabel lama': gOld, 'Kabel baru': gNew, 'ODC sudah tersambung': gOdcOld, 'ODC jalur baru': gOdcNew, 'ODC belum dapat jalur': gFail, 'JC baru': gJc },
+            { 'Kabel lama': gOld, 'Kabel baru': gNew, 'ODC sudah tersambung': gOdcOld, 'ODC jalur baru': gOdcNew, 'ODC belum dapat jalur': gFail, [`ODC tidak muat (${B.rootLabel} penuh)`]: gFull, 'JC baru': gJc },
             { collapsed: true }).addTo(m);
         L.control.scale({ imperial: false }).addTo(m);
         const pts = [];
         B.lines.forEach(l => l.coords.forEach(c => pts.push(toLL(c))));
-        B.failed.forEach(f => pts.push([f.o.lat, f.o.lon]));
+        B.failed.concat(B.full || []).forEach(f => pts.push([f.o.lat, f.o.lon]));
         if (!pts.length) B.unserved.forEach(o => pts.push([o.lat, o.lon]));
         if (!pts.length) B.feeders.forEach(f => f.lines.forEach(l => l.forEach(([lo, la]) => pts.push([la, lo]))));
         if (pts.length) m.fitBounds(L.latLngBounds(pts), { padding: [24, 24] });
@@ -1631,6 +1698,7 @@
         B.lines.forEach(l => { svg += `<path d="${path(l.coords)}" fill="none" stroke="${styles[l.size].color}" stroke-width="${wOld(l.size) + 0.8}" stroke-linecap="round" stroke-linejoin="round"><title>${esc(l.name)}</title></path>`; });
         (B.accepted || []).forEach(a => { svg += `<circle cx="${X(a.o.xy[0])}" cy="${Y(a.o.xy[1])}" r="2.6" fill="#14212B"><title>${esc(a.o.name)}</title></circle>`; });
         B.jcs.forEach(j => { svg += `<rect x="${(+X(j.xy[0]) - 3.5).toFixed(1)}" y="${(+Y(j.xy[1]) - 3.5).toFixed(1)}" width="7" height="7" fill="#fff" stroke="#14212B" stroke-width="1.5"><title>${esc(j.name)}</title></rect>`; });
+        (B.full || []).forEach(f => { svg += `<circle cx="${X(f.o.xy[0])}" cy="${Y(f.o.xy[1])}" r="3" fill="#fff" stroke="#7A8794" stroke-width="1.5"><title>${esc(f.o.name)}: tidak muat</title></circle>`; });
         B.failed.forEach(f => { svg += `<circle cx="${X(f.o.xy[0])}" cy="${Y(f.o.xy[1])}" r="4" fill="#fff" stroke="${'#D9661F'}" stroke-width="2"><title>${esc(f.o.name)}: ${esc(f.why)}</title></circle>`; });
         return svg + '</svg>';
     }
@@ -1700,6 +1768,13 @@
             name: 'ODC belum dapat jalur', sub: reasonText,
             items: B.failed.map(f => ({ name: f.o.name, why: f.why }))
         }, '', 'outside', false, true) : '';
+        const fullN = B.full ? B.full.length : 0;
+        const fullRow = fullN ? rowHtml({
+            name: `ODC tidak muat (${B.rootLabel} penuh)`,
+            sub: `Maksimal ${fmt(B.rootCap)} ODC per ${B.rootLabel}, yang dipilih yang paling dekat ke ${B.rootLabel}`,
+            items: B.full.map(f => ({ name: f.o.name }))
+        }, '', 'outside') : '';
+        const fullText = fullN ? `<span class="warn">${fmt(fullN)} ODC tidak muat karena ${esc(B.rootLabel)} sudah penuh (maksimal ${fmt(B.rootCap)} ODC per ${esc(B.rootLabel)}).</span> ` : '';
 
         const hasMap = !!window.L;
         $('result').innerHTML = `
@@ -1708,7 +1783,7 @@
                 <span class="headline-text">dari <b>${fmt(B.unserved.length)}</b> ODC yang belum tersambung dibuatkan jalur baru</span>
             </div>
             <p class="subline">${fmt(B.served.length)} ODC sudah tersambung ke kabel lama.
-                ${B.failed.length ? `<span class="warn">${fmt(B.failed.length)} ODC belum dapat jalur: ${esc(reasonText)}.</span>` : ''}</p>
+                ${fullText}${B.failed.length ? `<span class="warn">${fmt(B.failed.length)} ODC belum dapat jalur: ${esc(reasonText)}.</span>` : ''}</p>
             ${B.lines.length ? `<div class="actions">
                 <button type="button" class="secondary" id="btnUnduh">Unduh KMZ</button>
                 <label class="inline-check"><input type="checkbox" id="mergeFolders">Masukkan kabel baru ke folder 24C, 48C, dan seterusnya yang sudah ada</label>
@@ -1717,7 +1792,7 @@
             ${hasMap ? '' : `<div class="legend"><span><i style="background:#A9B6C2"></i>Kabel lama</span>${bySize.map(g => `<span><i style="background:${styles[g.s].color}"></i>${g.s}C baru</span>`).join('')}<span><i class="dot" style="background:#14212B"></i>ODC dapat jalur</span>${B.failed.length ? `<span><i class="dot" style="background:#fff;box-shadow:inset 0 0 0 2px #D9661F"></i>ODC belum dapat jalur</span>` : ''}</div>`}
             <h3 class="sec">Kabel baru</h3>
             ${table}
-            <ul class="rows">${groups}${failedRow}</ul>
+            <ul class="rows">${groups}${fullRow}${failedRow}</ul>
             ${capTable}
             ${notesHtml}`;
         if ($('btnUnduh')) $('btnUnduh').addEventListener('click', downloadKmz);
@@ -1731,17 +1806,16 @@
     async function hitung() {
         const rFile = $('refFile').files[0], oFile = $('odcFile').files[0];
         const btn = $('btnHitung');
-        if (!rFile || !oFile) {
-            const what = { boundary: 'file boundary', feeder: 'file feeder', buat: 'file kabel' }[mode];
-            $('result').innerHTML = `<div class="error"><strong>File belum lengkap</strong>Pilih ${what} dan file ODC dulu.</div>`;
+        if (mode === 'buat' ? !rFile : (!rFile || !oFile)) {
+            const msg = mode === 'buat' ? 'Pilih file KMZ dulu.' : `Pilih ${mode === 'feeder' ? 'file feeder' : 'file boundary'} dan file ODC dulu.`;
+            $('result').innerHTML = `<div class="error"><strong>File belum dipilih</strong>${msg}</div>`;
             return;
         }
         btn.disabled = true; btn.textContent = mode === 'buat' ? 'Memproses…' : 'Menghitung…';
         await tick();
         try {
             if (mode === 'buat') {
-                const same = rFile.name === oFile.name && rFile.size === oFile.size && rFile.lastModified === oFile.lastModified;
-                lastBuild = await buatFeeder(rFile, same ? rFile : oFile, $('roadFile').files[0] || null);
+                lastBuild = await buatFeeder([...$('refFile').files], $('roadFile').files[0] || null);
                 renderBuild();
                 return;
             }
