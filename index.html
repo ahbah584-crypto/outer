@@ -36,7 +36,20 @@
             color: var(--accent); text-align: center; margin: 0 0 5px;
             font-weight: 600; letter-spacing: -0.5px;
         }
-        p.subtitle { text-align: center; color: var(--text-dim); font-size: 13px; margin-bottom: 35px; }
+        p.subtitle { text-align: center; color: var(--text-dim); font-size: 13px; margin-bottom: 25px; }
+
+        /* Pilihan mode */
+        .mode {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 0;
+            border: 1px solid var(--border); border-radius: 6px; overflow: hidden; margin-bottom: 20px;
+        }
+        .mode button {
+            margin: 0; border-radius: 0; padding: 12px; font-size: 12px;
+            background: #181818; color: var(--text-dim);
+        }
+        .mode button + button { border-left: 1px solid var(--border); }
+        .mode button:hover { background: #262626; color: var(--text); }
+        .mode button.active { background: var(--accent); color: #000; }
 
         .input-box {
             background: #181818;
@@ -46,6 +59,17 @@
 
         label { display: block; margin-bottom: 12px; color: var(--text); font-size: 12px; font-weight: bold; text-transform: uppercase; }
         input[type="file"] { width: 100%; color: var(--text-dim); font-size: 13px; }
+        .hint { font-size: 11px; color: var(--text-dim); margin-top: 10px; line-height: 1.5; }
+
+        .options { display: none; text-align: left; }
+        .opt-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; }
+        .opt-row + .opt-row { margin-top: 12px; }
+        .opt-row input[type="number"] {
+            width: 90px; padding: 8px 10px; background: #000; color: var(--accent);
+            border: 1px solid var(--border); border-radius: 4px; font-size: 14px; text-align: right;
+            font-variant-numeric: tabular-nums;
+        }
+        .opt-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: #fff; }
 
         button {
             width: 100%; padding: 16px;
@@ -86,6 +110,7 @@
         summary::before { content: "▸"; color: var(--text-dim); margin-right: 4px; }
         details[open] summary::before { content: "▾"; }
         summary .name { flex: 1; overflow-wrap: anywhere; }
+        summary .sub { display: block; font-size: 11px; color: var(--text-dim); margin-top: 2px; }
         summary .count {
             font-family: 'Menlo', 'Monaco', monospace; font-weight: bold; color: var(--accent);
             background: #1e1e1e; border: 1px solid var(--border); border-radius: 4px; padding: 2px 10px;
@@ -98,7 +123,8 @@
             padding: 0 14px 12px 32px; font-family: 'Menlo', 'Monaco', monospace; font-size: 12px;
             color: var(--text-dim); line-height: 1.7; max-height: 220px; overflow-y: auto;
         }
-        .note { font-size: 12px; color: var(--text-dim); line-height: 1.5; }
+        .odc-names .d { color: #555; }
+        .note { font-size: 12px; color: var(--text-dim); line-height: 1.5; margin-top: 8px; }
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
@@ -106,16 +132,38 @@
 
 <div class="card">
     <h2>ODC COUNTER</h2>
-    <p class="subtitle">Hitung Jumlah ODC per Boundary</p>
+    <p class="subtitle" id="subtitle">Hitung Jumlah ODC per Boundary</p>
+
+    <div class="mode">
+        <button id="modeBoundary" class="active" onclick="setMode('boundary')">Boundary → ODC</button>
+        <button id="modeFeeder" onclick="setMode('feeder')">Feeder → ODC</button>
+    </div>
 
     <div class="input-box">
-        <label>File Boundary</label>
-        <input type="file" id="boundaryFile" accept=".kmz,.kml">
+        <label id="refLabel">File Boundary</label>
+        <input type="file" id="refFile" accept=".kmz,.kml">
+        <div class="hint" id="refHint">Polygon atau path tertutup sebagai area boundary.</div>
     </div>
 
     <div class="input-box">
         <label>File ODC</label>
         <input type="file" id="odcFile" accept=".kmz,.kml">
+        <div class="hint">Kalau di file ada folder bernama ODC, hanya titik di folder itu yang dihitung.</div>
+    </div>
+
+    <div class="input-box options" id="feederOptions">
+        <div class="opt-row">
+            <span>Jarak maksimal ODC ke feeder (meter)</span>
+            <input type="number" id="tolerance" value="10" min="0" step="1">
+        </div>
+        <div class="opt-row">
+            <span>Gabungkan feeder yang namanya sama</span>
+            <input type="checkbox" id="mergeSame">
+        </div>
+        <div class="opt-row">
+            <span>Sembunyikan feeder yang 0 ODC</span>
+            <input type="checkbox" id="hideEmpty">
+        </div>
     </div>
 
     <button id="btnHitung" onclick="hitung()">Hitung ODC</button>
@@ -123,6 +171,22 @@
 </div>
 
 <script>
+    let mode = 'boundary';
+
+    function setMode(m) {
+        mode = m;
+        const f = m === 'feeder';
+        document.getElementById('modeBoundary').classList.toggle('active', !f);
+        document.getElementById('modeFeeder').classList.toggle('active', f);
+        document.getElementById('refLabel').textContent = f ? 'File Feeder' : 'File Boundary';
+        document.getElementById('refHint').textContent = f
+            ? 'Garis (path) feeder. Kalau ada folder yang namanya mengandung "feeder", hanya garis di folder itu yang dipakai.'
+            : 'Polygon atau path tertutup sebagai area boundary.';
+        document.getElementById('subtitle').textContent = f ? 'Hitung Jumlah ODC per Feeder' : 'Hitung Jumlah ODC per Boundary';
+        document.getElementById('feederOptions').style.display = f ? 'block' : 'none';
+        document.getElementById('result').style.display = 'none';
+    }
+
     // ---------- Util ----------
     function esc(s) {
         return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -133,12 +197,28 @@
         return Array.from(node.getElementsByTagNameNS('*', tag));
     }
 
-    // Ambil <name> yang langsung di bawah Placemark (bukan dari elemen anak lain)
+    // Ambil <name> yang langsung di bawah elemen (bukan dari elemen anak lain)
     function childText(node, tag) {
         for (const c of node.children) {
             if (c.localName === tag) return c.textContent.trim();
         }
         return '';
+    }
+
+    // Nama folder dari Placemark sampai (tidak termasuk) folder "stop"; tanpa stop = folder terdekat saja
+    function folderPath(node, stop) {
+        const parts = [];
+        for (let e = node.parentElement; e && e !== stop; e = e.parentElement) {
+            if (e.localName === 'Folder') parts.unshift(childText(e, 'name'));
+            if (!stop && parts.length) break;
+        }
+        return parts.filter(Boolean).join(' / ');
+    }
+
+    // Folder paling luar yang namanya cocok (supaya Placemark tidak terhitung dua kali)
+    function topFolders(xml, regex) {
+        const found = els(xml, 'Folder').filter(f => regex.test(childText(f, 'name')));
+        return found.filter(f => !found.some(o => o !== f && o.contains(f)));
     }
 
     function parseCoords(text) {
@@ -157,6 +237,22 @@
             if (intersect) inside = !inside;
         }
         return inside;
+    }
+
+    // Jarak titik ke garis dalam meter (proyeksi lokal, akurat untuk jarak pendek)
+    function distToLine(p, line) {
+        const kx = 111320 * Math.cos(p[1] * Math.PI / 180), ky = 110574;
+        let best = Infinity;
+        for (let i = 0; i < line.length - 1; i++) {
+            const ax = (line[i][0] - p[0]) * kx, ay = (line[i][1] - p[1]) * ky;
+            const bx = (line[i + 1][0] - p[0]) * kx, by = (line[i + 1][1] - p[1]) * ky;
+            const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+            let t = L ? -(ax * dx + ay * dy) / L : 0;
+            t = Math.max(0, Math.min(1, t));
+            const d = Math.hypot(ax + t * dx, ay + t * dy);
+            if (d < best) best = d;
+        }
+        return best;
     }
 
     // ---------- Baca file ----------
@@ -214,19 +310,52 @@
         return out;
     }
 
-    // ODC: setiap Placemark yang berupa titik (Point)
-    function parsePoints(xml) {
+    // Feeder: setiap Placemark yang punya garis (LineString, termasuk di dalam MultiGeometry).
+    // Kalau ada folder bernama "...feeder...", hanya garis di folder itu yang dipakai.
+    function parseFeeders(xml) {
+        const scope = topFolders(xml, /feeder/i);
+        const roots = scope.length ? scope : [xml.documentElement];
         const out = [];
-        els(xml, 'Placemark').forEach((pm, i) => {
-            const pt = els(pm, 'Point')[0];
-            if (!pt) return;
-            const c = els(pt, 'coordinates')[0];
-            if (!c) return;
-            const xy = parseCoords(c.textContent)[0];
-            if (!xy) return;
-            out.push({ name: childText(pm, 'name') || `Titik ${i + 1}`, lon: xy[0], lat: xy[1] });
+        roots.forEach(root => {
+            els(root, 'Placemark').forEach(pm => {
+                const lines = els(pm, 'LineString')
+                    .map(ls => els(ls, 'coordinates')[0])
+                    .filter(Boolean)
+                    .map(c => parseCoords(c.textContent))
+                    .filter(r => r.length >= 2);
+                if (!lines.length) return;
+                let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+                lines.forEach(l => l.forEach(([x, y]) => {
+                    if (x < minX) minX = x; if (x > maxX) maxX = x;
+                    if (y < minY) minY = y; if (y > maxY) maxY = y;
+                }));
+                out.push({
+                    name: childText(pm, 'name') || `Feeder ${out.length + 1}`,
+                    folder: folderPath(pm, scope.length ? root : null),
+                    lines, bbox: [minX, minY, maxX, maxY]
+                });
+            });
         });
-        return out;
+        return { feeders: out, scopeNames: scope.map(f => childText(f, 'name')) };
+    }
+
+    // ODC: titik (Point). Kalau ada folder bernama ODC, hanya titik di folder itu.
+    function parsePoints(xml) {
+        const scope = topFolders(xml, /^\s*ODC\b/i);
+        const roots = scope.length ? scope : [xml.documentElement];
+        const out = [];
+        roots.forEach(root => {
+            els(root, 'Placemark').forEach(pm => {
+                const pt = els(pm, 'Point')[0];
+                if (!pt) return;
+                const c = els(pt, 'coordinates')[0];
+                if (!c) return;
+                const xy = parseCoords(c.textContent)[0];
+                if (!xy) return;
+                out.push({ name: childText(pm, 'name') || `Titik ${out.length + 1}`, lon: xy[0], lat: xy[1] });
+            });
+        });
+        return { odcs: out, scopeNames: scope.map(f => childText(f, 'name')) };
     }
 
     function inBoundary(p, b) {
@@ -234,75 +363,170 @@
         return b.polys.some(poly => isInside(pt, poly.outer) && !poly.holes.some(h => isInside(pt, h)));
     }
 
+    // ---------- Tampilan ----------
+    function statsHtml(total, inLabel, inCount, outLabel, outCount) {
+        return `
+            <div class="stats">
+                <div class="stat"><div class="num">${total}</div><div class="lbl">Total ODC</div></div>
+                <div class="stat"><div class="num">${inCount}</div><div class="lbl">${inLabel}</div></div>
+                <div class="stat"><div class="num">${outCount}</div><div class="lbl">${outLabel}</div></div>
+            </div>`;
+    }
+
+    function rowHtml(name, sub, items, cls = '') {
+        const c = items.length ? cls : `zero ${cls}`;
+        return `
+            <details class="${c}">
+                <summary><span class="name">${esc(name)}${sub ? `<span class="sub">${esc(sub)}</span>` : ''}</span><span class="count">${items.length}</span></summary>
+                ${items.length ? `<div class="odc-names">${items.join('<br>')}</div>` : ''}
+            </details>`;
+    }
+
+    const m = d => `<span class="d">(${d < 10 ? d.toFixed(1) : Math.round(d)} m)</span>`;
+
+    // ---------- Mode Boundary → ODC ----------
+    function hitungBoundary(xmlRef, odcs) {
+        const boundaries = parseBoundaries(xmlRef);
+        if (!boundaries.length) throw new Error('Tidak ditemukan polygon boundary di file Boundary');
+
+        const insideAny = new Set();
+        const hitCount = new Map();
+        const rows = boundaries.map(b => {
+            const list = odcs.filter(p => inBoundary(p, b));
+            list.forEach(p => { insideAny.add(p); hitCount.set(p, (hitCount.get(p) || 0) + 1); });
+            return { name: b.name, list };
+        });
+        let overlap = 0;
+        hitCount.forEach(n => { if (n > 1) overlap++; });
+        const outside = odcs.filter(p => !insideAny.has(p));
+
+        let html = statsHtml(odcs.length, 'Di dalam boundary', insideAny.size, 'Di luar boundary', outside.length);
+        html += `<div class="section-title">Per Boundary (${boundaries.length})</div><div class="list">`;
+        rows.forEach(r => { html += rowHtml(r.name, '', r.list.map(p => esc(p.name))); });
+        html += `</div>`;
+        if (outside.length) {
+            html += `<div class="list">${rowHtml('Di luar semua boundary', '', outside.map(p => esc(p.name)), 'outside')}</div>`;
+        }
+        if (overlap) {
+            html += `<div class="note">Catatan: ${overlap} ODC berada di lebih dari satu boundary (boundary saling tumpang tindih), jadi ikut terhitung di masing-masing boundary.</div>`;
+        }
+        return html;
+    }
+
+    // ---------- Mode Feeder → ODC ----------
+    function hitungFeeder(xmlRef, odcs) {
+        const { feeders, scopeNames } = parseFeeders(xmlRef);
+        if (!feeders.length) throw new Error('Tidak ditemukan garis feeder (path) di file Feeder');
+
+        const tol = Math.max(0, parseFloat(document.getElementById('tolerance').value) || 0);
+        const merge = document.getElementById('mergeSame').checked;
+        const hideEmpty = document.getElementById('hideEmpty').checked;
+
+        // Toleransi dalam derajat untuk saringan cepat (bounding box)
+        const tolLat = tol / 110574 + 1e-9;
+
+        const assigned = feeders.map(() => []);
+        const unmatched = [];
+        let multi = 0;
+
+        odcs.forEach(p => {
+            const pt = [p.lon, p.lat];
+            const tolLon = tol / (111320 * Math.cos(p.lat * Math.PI / 180)) + 1e-9;
+            let best = -1, bestD = Infinity, near = 0;
+            feeders.forEach((f, i) => {
+                const [x0, y0, x1, y1] = f.bbox;
+                if (p.lon < x0 - tolLon || p.lon > x1 + tolLon || p.lat < y0 - tolLat || p.lat > y1 + tolLat) return;
+                const d = Math.min(...f.lines.map(l => distToLine(pt, l)));
+                if (d <= tol) {
+                    near++;
+                    if (d < bestD) { bestD = d; best = i; }
+                }
+            });
+            if (best >= 0) {
+                assigned[best].push({ p, d: bestD });
+                if (near > 1) multi++;
+            } else {
+                // jarak ke feeder terdekat, untuk info
+                let nd = Infinity;
+                feeders.forEach(f => f.lines.forEach(l => { const d = distToLine(pt, l); if (d < nd) nd = d; }));
+                unmatched.push({ p, d: nd });
+            }
+        });
+
+        // Susun baris (opsional digabung per nama)
+        let rows = feeders.map((f, i) => ({ name: f.name, sub: f.folder, list: assigned[i] }));
+        if (merge) {
+            const byName = new Map();
+            rows.forEach(r => {
+                const key = r.name.trim().toUpperCase();
+                if (!byName.has(key)) byName.set(key, { name: r.name, list: [], n: 0, folders: new Set() });
+                const g = byName.get(key);
+                g.list.push(...r.list); g.n++; if (r.sub) g.folders.add(r.sub);
+            });
+            rows = [...byName.values()].map(g => ({
+                name: g.name,
+                sub: `${g.n} garis${g.folders.size ? ' · ' + [...g.folders].join(', ') : ''}`,
+                list: g.list
+            }));
+        } else {
+            // nama dobel diberi nomor supaya bisa dibedakan
+            const seen = new Map(), total = new Map();
+            rows.forEach(r => total.set(r.name, (total.get(r.name) || 0) + 1));
+            rows.forEach(r => {
+                if (total.get(r.name) > 1) {
+                    const k = (seen.get(r.name) || 0) + 1; seen.set(r.name, k);
+                    r.name = `${r.name} #${k}`;
+                }
+            });
+        }
+
+        const totalRows = rows.length;
+        if (hideEmpty) rows = rows.filter(r => r.list.length);
+
+        const matched = odcs.length - unmatched.length;
+        let html = statsHtml(odcs.length, `Dekat feeder (≤ ${tol} m)`, matched, 'Tidak dekat feeder', unmatched.length);
+        html += `<div class="section-title">Per Feeder (${hideEmpty && rows.length !== totalRows ? `${rows.length} dari ${totalRows}, yang 0 disembunyikan` : rows.length})</div><div class="list">`;
+        rows.forEach(r => {
+            r.list.sort((a, b) => a.p.name.localeCompare(b.p.name, undefined, { numeric: true }));
+            html += rowHtml(r.name, r.sub, r.list.map(x => `${esc(x.p.name)} ${m(x.d)}`));
+        });
+        html += `</div>`;
+
+        if (unmatched.length) {
+            unmatched.sort((a, b) => a.d - b.d);
+            html += `<div class="list">${rowHtml(`Lebih dari ${tol} m dari feeder mana pun`, 'jarak = ke feeder terdekat',
+                unmatched.map(x => `${esc(x.p.name)} ${m(x.d)}`), 'outside')}</div>`;
+        }
+        const notes = [];
+        if (scopeNames.length) notes.push(`Garis feeder diambil dari folder: ${scopeNames.map(esc).join(', ')}.`);
+        if (multi) notes.push(`${multi} ODC dekat dengan lebih dari satu feeder, jadi dihitung ke feeder yang paling dekat saja (tidak dobel).`);
+        if (notes.length) html += notes.map(n => `<div class="note">${n}</div>`).join('');
+        return html;
+    }
+
     // ---------- Proses ----------
     async function hitung() {
-        const bFile = document.getElementById('boundaryFile').files[0];
+        const rFile = document.getElementById('refFile').files[0];
         const oFile = document.getElementById('odcFile').files[0];
         const result = document.getElementById('result');
         const btn = document.getElementById('btnHitung');
+        const refName = mode === 'feeder' ? 'Feeder' : 'Boundary';
 
-        if (!bFile || !oFile) return alert('Pilih file Boundary dan ODC dulu, Bos!');
+        if (!rFile || !oFile) return alert(`Pilih file ${refName} dan ODC dulu, Bos!`);
 
         btn.disabled = true;
         btn.textContent = 'Menghitung...';
         result.style.display = 'block';
         result.innerHTML = '<div class="note">Memproses...</div>';
+        await new Promise(r => setTimeout(r, 20)); // biar teks "Menghitung..." sempat tampil
 
         try {
-            const boundaries = parseBoundaries(toXml(await getKml(bFile), bFile.name));
-            const odcs = parsePoints(toXml(await getKml(oFile), oFile.name));
-
-            if (!boundaries.length) throw new Error('Tidak ditemukan polygon boundary di file Boundary');
+            const xmlRef = toXml(await getKml(rFile), rFile.name);
+            const { odcs, scopeNames } = parsePoints(toXml(await getKml(oFile), oFile.name));
             if (!odcs.length) throw new Error('Tidak ditemukan titik (Point) di file ODC');
 
-            const insideAny = new Set();
-            let overlap = 0;
-            const hitCount = new Map();
-
-            const rows = boundaries.map(b => {
-                const list = odcs.filter(p => inBoundary(p, b));
-                list.forEach(p => {
-                    insideAny.add(p);
-                    hitCount.set(p, (hitCount.get(p) || 0) + 1);
-                });
-                return { name: b.name, list };
-            });
-            hitCount.forEach(n => { if (n > 1) overlap++; });
-
-            const outside = odcs.filter(p => !insideAny.has(p));
-
-            let html = `
-                <div class="stats">
-                    <div class="stat"><div class="num">${odcs.length}</div><div class="lbl">Total ODC</div></div>
-                    <div class="stat"><div class="num">${insideAny.size}</div><div class="lbl">Di dalam boundary</div></div>
-                    <div class="stat"><div class="num">${outside.length}</div><div class="lbl">Di luar boundary</div></div>
-                </div>
-                <div class="section-title">Per Boundary (${boundaries.length})</div>
-                <div class="list">`;
-
-            rows.forEach(r => {
-                html += `
-                    <details class="${r.list.length ? '' : 'zero'}">
-                        <summary><span class="name">${esc(r.name)}</span><span class="count">${r.list.length}</span></summary>
-                        ${r.list.length ? `<div class="odc-names">${r.list.map(p => esc(p.name)).join('<br>')}</div>` : ''}
-                    </details>`;
-            });
-            html += `</div>`;
-
-            if (outside.length) {
-                html += `
-                    <div class="list">
-                        <details class="outside">
-                            <summary><span class="name">Di luar semua boundary</span><span class="count">${outside.length}</span></summary>
-                            <div class="odc-names">${outside.map(p => esc(p.name)).join('<br>')}</div>
-                        </details>
-                    </div>`;
-            }
-
-            if (overlap) {
-                html += `<div class="note">Catatan: ${overlap} ODC berada di lebih dari satu boundary (boundary saling tumpang tindih), jadi ikut terhitung di masing-masing boundary.</div>`;
-            }
-
+            let html = mode === 'feeder' ? hitungFeeder(xmlRef, odcs) : hitungBoundary(xmlRef, odcs);
+            if (scopeNames.length) html += `<div class="note">Titik ODC diambil dari folder: ${scopeNames.map(esc).join(', ')}.</div>`;
             result.innerHTML = html;
         } catch (e) {
             result.innerHTML = `<div class="error">ERROR: ${esc(e.message)}</div>`;
