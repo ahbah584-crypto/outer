@@ -262,6 +262,17 @@
         .size-table th.n { text-align: right; }
         .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 8px; }
         .group > summary { grid-template-columns: 6px 1fr auto 16px; }
+        .map { width: 100%; height: 520px; border: 1px solid var(--line); border-radius: 9px; background: #EEF1F4; z-index: 0; }
+        .map .leaflet-popup-content { font-family: var(--font); font-size: 13px; line-height: 1.45; margin: 10px 12px; }
+        .map .leaflet-popup-content b { font-size: 14px; }
+        .map-hint { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+        .inline-check { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--ink); cursor: pointer; }
+        .inline-check input { width: 16px; height: 16px; accent-color: var(--blue); }
+        h3.sec { font-size: 15px; font-weight: 600; margin: 22px 0 6px; }
+        .size-table td.full { color: var(--orange); font-weight: 600; }
+        .bar { display: inline-block; width: 64px; height: 6px; border-radius: 3px; background: var(--tint); box-shadow: inset 0 0 0 1px var(--line); vertical-align: 2px; margin-left: 8px; overflow: hidden; }
+        .bar i { display: block; height: 100%; background: var(--blue); }
+        .bar.full i { background: var(--orange); }
         .group .rows { margin-left: 18px; border-top: 0; }
         .group .rows > li:last-child { border-bottom: 0; }
 
@@ -273,12 +284,15 @@
             .big { font-size: 52px; }
             .toolbar input[type="search"] { width: 100%; order: 3; }
             .preview { height: 280px; }
+            .map { height: 380px; }
         }
         @media (prefers-reduced-motion: reduce) {
             .ribbon { animation: none; }
             .chev, .drop { transition: none; }
         }
     </style>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 </head>
 <body>
@@ -351,6 +365,10 @@
                 <div class="opt">
                     <label for="tolB">Jarak ODC ke kabel lama</label>
                     <span><input type="number" id="tolB" value="10" min="0" step="1" title="ODC yang sejauh ini atau lebih dekat ke kabel lama dianggap sudah tersambung"><span class="unit">m</span></span>
+                </div>
+                <div class="opt">
+                    <label for="jcPenalty" title="Supaya JC di kabel lama tidak kebanyakan: ODC lebih memilih ikut cabang baru yang sudah ada, selama jalurnya tidak lebih panjang dari angka ini dibanding sambung langsung ke kabel lama.">Hemat JC, boleh memutar sampai</label>
+                    <span><input type="number" id="jcPenalty" value="200" min="0" step="50"><span class="unit">m</span></span>
                 </div>
                 <div class="opt-block">
                     <span>Cabang baru boleh disambung ke kabel</span>
@@ -811,9 +829,9 @@
     //  MODE BUAT FEEDER
     //  1. ODC yang sudah menempel di kabel lama dianggap tersambung.
     //  2. Sisa core tiap kabel lama dihitung dari ODC di kabel itu + cabangnya.
-    //  3. Jalan (OpenStreetMap / file jalan) jadi graf. Satu kali Dijkstra dari
-    //     semua titik sambung di kabel yang masih punya core ke semua ODC.
-    //  4. Rute digabung jadi cabang, ukuran tiap ruas = kabel terkecil yang muat.
+    //  3. Jalan (OpenStreetMap / file jalan) jadi graf. ODC terdekat disambung dulu;
+    //     ODC berikutnya boleh ikut cabang baru yang sudah ada (hemat JC).
+    //  4. Pohon jalur jadi kabel menerus; ukuran = kabel terkecil yang muat + cadangan.
     // =====================================================================
     const NEW_SIZES = [24, 48, 96, 144];
     const FALLBACK_COLOR = { 24: '#2E9B57', 48: '#E8772E', 96: '#7B4FC9', 144: '#1F5FBF', 288: '#D23B3B' };
@@ -821,6 +839,7 @@
     const MAX_DROP = 100;     // jarak maksimal ODC ke jalan (m)
     const BEND_DROP = 20;     // ODC sejauh ini dari jalan: kabel dibelokkan lewat ODC
     const DENSIFY = 20;       // jalan dipecah tiap 20 m supaya titik sambung rapat
+    const SPUR_MAX = 150;     // cabang 24C sependek ini dilewati pulang-pergi oleh kabel yang sama
     let roadCache = { key: '', polys: null, source: '' };
 
     function sizeOf(f) {
@@ -1050,7 +1069,8 @@
             spare: Math.max(0, parseFloat($('spare').value) || 0),
             tol: Math.max(0, parseFloat($('tolB').value) || 0),
             taps: new Set([...$('tapSizes').querySelectorAll('input:checked')].map(i => +i.value)),
-            checkCap: $('checkCap').checked
+            checkCap: $('checkCap').checked,
+            jcPenalty: Math.max(0, parseFloat($('jcPenalty').value) || 0)
         };
         showProgress('Membaca file…');
         await tick();
@@ -1123,85 +1143,171 @@
             pending.push(o);
         });
 
-        // ----- rute: Dijkstra dari semua titik sambung, ulangi kalau ada kabel yang penuh -----
+        // ----- rute: pohon kabel bertahap (ODC terdekat dulu, ikut cabang yang sudah ada kalau bisa) -----
         showProgress('Mencari rute lewat jalan…'); await tick();
-        const tappable = new Set(feeders.filter(f => f.size && opt.taps.has(f.size) && avail(f.id) >= opt.cores).map(f => f.id));
-        const accepted = [];
-        let todo = pending, iter = 0;
-        for (; iter < 8 && todo.length && tappable.size; iter++) {
-            const taps = [];
-            for (let u = 0; u < G.nx.length; u++) {
+        const usable = A.usable, BRANCH_MAX = usable(144);
+        const eligible = new Set(feeders.filter(f => f.size && opt.taps.has(f.size)).map(f => f.id));
+        const open = new Set([...eligible].filter(c => avail(c) >= opt.cores));
+        const N = G.nx.length;
+        const computeTaps = cables => {
+            const out = [];
+            for (let u = 0; u < N; u++) {
                 if (G.isDrop[u]) continue;
-                const n = A.idx.nearest(G.nx[u], G.ny[u], TAP_DIST, s => tappable.has(s.f));
-                if (n) taps.push({ node: u, d0: n.d, cable: n.s.f, px: n.px, py: n.py });
+                const n = A.idx.nearest(G.nx[u], G.ny[u], TAP_DIST, s => cables.has(s.f));
+                if (n) out.push({ node: u, d0: n.d, cable: n.s.f, px: n.px, py: n.py });
             }
-            if (!taps.length) break;
-            const R = dijkstra(G, taps);
-            const next = [];
-            todo.slice().sort((a, b) => R.dist[a.node] - R.dist[b.node]).forEach(o => {
-                if (!isFinite(R.dist[o.node])) { next.push(o); return; }
-                const tap = taps[R.src[o.node]];
-                if (avail(tap.cable) >= opt.cores) {
-                    consume(tap.cable, opt.cores);
-                    const path = []; for (let u = o.node; u !== -1; u = R.pred[u]) path.push(u);
-                    accepted.push({ o, path, tap, it: iter });
-                } else next.push(o);
+            return out;
+        };
+        // bisa dicapai lewat jalan atau tidak (tanpa melihat kapasitas), untuk alasan gagal
+        const reach = eligible.size ? dijkstra(G, computeTaps(eligible)).dist : new Float64Array(N).fill(Infinity);
+
+        const dist = new Float64Array(N), pred = new Int32Array(N), owner = new Int32Array(N), tapOf = new Int32Array(N);
+        let taps = [];
+        const trees = [];
+        const relax = h => {
+            while (h.size) {
+                const [d, u] = h.pop();
+                if (d > dist[u]) continue;
+                for (const eid of G.adj[u]) {
+                    const e = G.edges[eid]; const v = e.a === u ? e.b : e.a; const nd = d + e.w;
+                    if (nd < dist[v]) { dist[v] = nd; pred[v] = u; owner[v] = owner[u]; tapOf[v] = tapOf[u]; h.push(nd, v); }
+                }
+            }
+        };
+        const fullRun = () => {
+            dist.fill(Infinity); pred.fill(-1); owner.fill(-1); tapOf.fill(-1);
+            taps = computeTaps(open);
+            const h = new MinHeap();
+            taps.forEach((t, i) => {
+                const d = t.d0 + opt.jcPenalty;
+                if (d < dist[t.node]) { dist[t.node] = d; tapOf[t.node] = i; owner[t.node] = -1; h.push(d, t.node); }
             });
-            [...tappable].forEach(c => { if (avail(c) < opt.cores) tappable.delete(c); });
-            if (next.length === todo.length) { todo = next; break; }
-            todo = next;
+            trees.forEach(tr => {
+                if (!tr.open) return;
+                tr.nodes.forEach((_, u) => { if (!G.isDrop[u]) { dist[u] = 0; pred[u] = -1; owner[u] = tr.id; tapOf[u] = -1; h.push(0, u); } });
+            });
+            relax(h);
+        };
+        const addSources = (nodes, id) => {
+            const h = new MinHeap();
+            nodes.forEach(u => { dist[u] = 0; pred[u] = -1; owner[u] = id; tapOf[u] = -1; h.push(0, u); });
+            relax(h);
+        };
+
+        const accepted = [];
+        const left = new Set(pending);
+        let reruns = 0;
+        if (open.size) fullRun();
+        while (left.size && open.size) {
+            let o = null, bd = Infinity;
+            for (const x of left) if (dist[x.node] < bd) { bd = dist[x.node]; o = x; }
+            if (!o) break;
+            const path = [];
+            for (let u = o.node; ; u = pred[u]) { path.push(u); if (pred[u] === -1) break; }
+            const end = path[path.length - 1];
+            let tr = owner[end] >= 0 ? trees[owner[end]] : null;
+            const tap = tr ? tr.tap : taps[tapOf[end]];
+            if (avail(tap.cable) < opt.cores) {          // kabel lama penuh: tutup, hitung ulang
+                open.delete(tap.cable); trees.forEach(t => { if (t.cable === tap.cable) t.open = false; });
+                reruns++; if (open.size) fullRun(); continue;
+            }
+            if (tr && tr.load + opt.cores > BRANCH_MAX) { // cabang sudah sebesar 144C: buat cabang lain
+                tr.open = false; reruns++; fullRun(); continue;
+            }
+            if (!tr) {
+                tr = { id: trees.length, tap, cable: tap.cable, open: true, root: end, load: 0, nodes: new Map() };
+                tr.nodes.set(end, { parent: -1, children: [], load: 0, odc: null });
+                trees.push(tr);
+            }
+            for (let i = path.length - 2; i >= 0; i--) {
+                const v = path[i], par = path[i + 1];
+                if (!tr.nodes.has(v)) { tr.nodes.set(v, { parent: par, children: [], load: 0, odc: null }); tr.nodes.get(par).children.push(v); }
+            }
+            tr.nodes.get(o.node).odc = o;
+            for (let v = o.node; v !== -1; v = tr.nodes.get(v).parent) tr.nodes.get(v).load += opt.cores;
+            tr.load += opt.cores;
+            consume(tap.cable, opt.cores);
+            accepted.push({ o, tree: tr.id });
+            left.delete(o);
+            addSources(path.filter(v => !G.isDrop[v]), tr.id);
         }
-        todo.forEach(o => failed.push({ o, why: tappable.size ? 'tidak ada jalan yang tersambung ke kabel' : 'kabel di sekitarnya sudah penuh' }));
+        left.forEach(o => failed.push({
+            o, why: !isFinite(reach[o.node]) ? 'tidak ada jalan yang tersambung ke kabel'
+                : 'kabel lama di jalurnya sudah penuh'
+        }));
 
-        // ----- gabungkan rute jadi pohon kabel -----
-        const T = new Map();
-        const K = (it, u) => it + ':' + u;
-        accepted.forEach(a => {
-            a.path.forEach((u, i) => {
-                const k = K(a.it, u);
-                let t = T.get(k);
-                if (!t) { t = { k, u, parent: i < a.path.length - 1 ? K(a.it, a.path[i + 1]) : null, children: [], load: 0, odc: null, tap: null }; T.set(k, t); }
-                t.load += opt.cores;
-                if (i === 0) t.odc = a.o;
-                if (i === a.path.length - 1) t.tap = a.tap;
-            });
-        });
-        T.forEach(t => { if (t.parent) T.get(t.parent).children.push(t.k); });
-
-        const usable = A.usable;
+        // ----- pohon → garis kabel (menerus seperti gambar manual: jalur utama lanjut, cabang jadi kabel sendiri) -----
         const sizeFor = l => { const c = Math.ceil(l - 1e-9); for (const s of NEW_SIZES) if (c <= usable(s)) return s; return 144; };
-        const isDropLeaf = k => { const t = T.get(k); return t.children.length === 0 && t.odc && G.isDrop[t.u]; };
-        const absorbed = new Map();   // node -> drop leaf yang dilewati kabel (ODC dekat jalan)
-        T.forEach(t => { const d = t.children.find(c => isDropLeaf(c) && T.get(c).odc.drop <= BEND_DROP); if (d) absorbed.set(t.k, d); });
-        const pos = k => { const ab = absorbed.get(k); const u = T.get(ab || k).u; return [G.nx[u], G.ny[u]]; };
-
-        const lines = [], jcs = [], overflow = [];
-        const queue = [];
-        T.forEach(t => { if (!t.parent && t.tap) queue.push({ start: [t.tap.px, t.tap.py], k: t.k, tap: t.tap }); });
-        queue.forEach(q => jcs.push({ xy: q.start, cable: feeders[q.tap.cable] }));
-        while (queue.length) {
-            const q = queue.shift();
-            const size = sizeFor(T.get(q.k).load);
-            const coords = [q.start], odcList = [];
-            let cur = q.k;
-            while (true) {
-                const t = T.get(cur);
-                coords.push(pos(cur));
-                if (t.odc) odcList.push(t.odc);
-                const ab = absorbed.get(cur); if (ab) odcList.push(T.get(ab).odc);
-                const kids = t.children.filter(c => c !== ab);
-                const drops = kids.filter(isDropLeaf), cont = kids.filter(c => !isDropLeaf(c));
-                if (cont.length === 1 && !drops.length && sizeFor(T.get(cont[0]).load) === size) { cur = cont[0]; continue; }
-                kids.forEach(c => queue.push({ start: pos(cur), k: c }));
-                break;
+        const lines = [], jcs = [];
+        trees.forEach(tr => {
+            if (tr.load <= 0) return;
+            const rec = u => tr.nodes.get(u);
+            const isDropLeaf = u => { const r = rec(u); return r.children.length === 0 && r.odc && G.isDrop[u]; };
+            const absorbed = new Map();
+            tr.nodes.forEach((r, u) => { const d = r.children.find(c => isDropLeaf(c) && rec(c).odc.drop <= BEND_DROP); if (d !== undefined) absorbed.set(u, d); });
+            const pos = u => { const a = absorbed.get(u); const w = a !== undefined ? a : u; return [G.nx[w], G.ny[w]]; };
+            const kidsOf = u => rec(u).children.filter(c => c !== absorbed.get(u));
+            // panjang total cabang di bawah tiap titik (untuk kabel 24C yang masuk gang lalu balik)
+            const sub = new Map();
+            const subLen = u => {
+                if (sub.has(u)) return sub.get(u);
+                let L = 0; const st = [[u, 0]], order = [];
+                while (st.length) { const [v] = st.pop(); order.push(v); kidsOf(v).forEach(c => st.push([c, 0])); }
+                for (let i = order.length - 1; i >= 0; i--) {
+                    const v = order[i]; let t = 0; const pv = pos(v);
+                    kidsOf(v).forEach(c => { const pc = pos(c); t += Math.hypot(pc[0] - pv[0], pc[1] - pv[1]) + sub.get(c); });
+                    sub.set(v, t);
+                }
+                return sub.get(u);
+            };
+            const outBack = (c, back, coords, odcList) => {
+                const st = [{ u: c, i: -1 }];
+                while (st.length) {
+                    const top = st[st.length - 1];
+                    if (top.i === -1) {
+                        coords.push(pos(top.u));
+                        const r = rec(top.u); if (r.odc) odcList.push(r.odc);
+                        const ab = absorbed.get(top.u); if (ab !== undefined) odcList.push(rec(ab).odc);
+                        top.kids = kidsOf(top.u); top.i = 0;
+                    }
+                    if (top.i < top.kids.length) { st.push({ u: top.kids[top.i++], i: -1 }); }
+                    else { st.pop(); coords.push(st.length ? pos(st[st.length - 1].u) : back); }
+                }
+            };
+            const start = [tr.tap.px, tr.tap.py];
+            jcs.push({ xy: start, cable: feeders[tr.cable] });
+            const queue = [{ start, u: tr.root, tap: true }];
+            while (queue.length) {
+                const q = queue.shift();
+                const size = sizeFor(rec(q.u).load);
+                const coords = [q.start], odcList = [];
+                let cur = q.u;
+                while (true) {
+                    const r = rec(cur);
+                    coords.push(pos(cur));
+                    if (r.odc) odcList.push(r.odc);
+                    const ab = absorbed.get(cur); if (ab !== undefined) odcList.push(rec(ab).odc);
+                    const kids = r.children.filter(c => c !== ab);
+                    const cont = kids.filter(c => !isDropLeaf(c)).sort((a, b) => rec(b).load - rec(a).load);
+                    let main = cont.length && sizeFor(rec(cont[0]).load) === size ? cont[0] : undefined;
+                    // kabel 24C yang tinggal menuju ODC jauh dari jalan: kabel diteruskan ke ODC itu
+                    if (main === undefined && !cont.length && size === 24) main = kids.find(isDropLeaf);
+                    kids.forEach(c => {
+                        if (c === main) return;
+                        // kabel 24C: cabang pendek dilewati pulang-pergi, seperti gambar manual
+                        if (size === 24 && main !== undefined && subLen(c) + Math.hypot(pos(c)[0] - pos(cur)[0], pos(c)[1] - pos(cur)[1]) <= SPUR_MAX) {
+                            outBack(c, pos(cur), coords, odcList);
+                        } else queue.push({ start: pos(cur), u: c });
+                    });
+                    if (main === undefined) break;
+                    cur = main;
+                }
+                const load = rec(q.u).load;
+                const simple = simplify(coords, 1);
+                lines.push({ size, coords: simple, len: polyLen(simple), load, odcs: odcList, tap: q.tap ? feeders[tr.cable] : null, tree: tr.id });
             }
-            const load = T.get(q.k).load;
-            if (Math.ceil(load) > usable(144)) overflow.push(load);
-            const simple = simplify(coords, 1);
-            lines.push({ size, coords: simple, len: polyLen(simple), load, odcs: odcList, tap: q.tap ? feeders[q.tap.cable] : null });
-        }
-        if (overflow.length) notes.push(`${fmt(overflow.length)} ruas butuh lebih dari ${fmt(usable(144))} core (batas 144C dengan cadangan). Ruas itu tetap diberi 144C, perlu dipecah manual.`);
-        if (iter > 1) notes.push('Sebagian kabel penuh di tengah proses, jadi ODC sisanya dicarikan kabel lain yang masih punya core.');
+        });
+        if (reruns) notes.push('Ada kabel lama atau cabang baru yang penuh di tengah proses, jadi ODC berikutnya dicarikan sambungan lain yang masih punya core.');
 
         // urut: ukuran besar dulu, lalu panjang
         lines.sort((a, b) => b.size - a.size || b.len - a.len);
@@ -1209,7 +1315,11 @@
         lines.forEach(l => { seq[l.size] = (seq[l.size] || 0) + 1; l.name = `BARU ${l.size}C-${String(seq[l.size]).padStart(3, '0')}`; });
         jcs.forEach((j, i) => { j.name = `JC BARU-${String(i + 1).padStart(3, '0')}`; });
 
-        Object.assign(base, { lines, jcs, accepted, source });
+        const capRows = feeders.filter(f => f.size).map(f => ({
+            f, size: f.size, usable: usable(f.size), before: Math.ceil(A.load[f.id]),
+            after: Math.ceil(usable(f.size) - A.remaining[f.id])
+        }));
+        Object.assign(base, { lines, jcs, accepted, source, capRows });
         return base;
     }
 
@@ -1223,8 +1333,9 @@
         return out;
     }
 
-    // ----- tulis KMZ: file kabel asli + folder FEEDER BARU -----
-    async function makeKmz(B) {
+    // ----- tulis KMZ: file kabel asli + kabel baru -----
+    // merge = true: kabel baru masuk ke folder ukuran yang sudah ada (24C, 48C, ...) di file kamu
+    async function makeKmz(B, merge) {
         const doc = B.xmlRef.cloneNode(true);
         const NS = doc.documentElement.namespaceURI || 'http://www.opengis.net/kml/2.2';
         const D = els(doc, 'Document')[0] || doc.documentElement;
@@ -1246,18 +1357,28 @@
             L.appendChild(mk('width', '3'));
             S.appendChild(L); pm.appendChild(S);
         };
+        // folder ukuran yang sudah ada di file (dicari di dalam folder feeder kalau ada)
+        const scope = topFolders(doc, /feeder/i)[0] || D;
+        const sizeFolder = s => {
+            const re = new RegExp('^\\s*' + s + '\\s*C\\s*$', 'i');
+            let f = els(scope, 'Folder').find(x => re.test(childText(x, 'name')));
+            if (!f) { f = mk('Folder'); f.appendChild(mk('name', `${s}C`)); scope.appendChild(f); }
+            return f;
+        };
         const top = mk('Folder');
-        top.appendChild(mk('name', 'FEEDER BARU (otomatis)'));
+        top.appendChild(mk('name', merge ? 'HASIL OTOMATIS (JC & ODC)' : 'FEEDER BARU (otomatis)'));
         top.appendChild(mk('open', '1'));
         NEW_SIZES.slice().reverse().forEach(s => {
             const ls = B.lines.filter(l => l.size === s);
             if (!ls.length) return;
-            const F = mk('Folder'); F.appendChild(mk('name', `${s}C BARU`));
+            let F;
+            if (merge) F = sizeFolder(s);
+            else { F = mk('Folder'); F.appendChild(mk('name', `${s}C BARU`)); top.appendChild(F); }
             ls.forEach(l => {
                 const pm = mk('Placemark');
-                pm.appendChild(mk('name', l.name));
+                pm.appendChild(mk('name', merge ? `${s}C` : l.name));
                 pm.appendChild(mk('description',
-                    `Kabel ${s}C, dipakai ${fmt(Math.ceil(l.load))} core\nPanjang ${fmt(Math.round(l.len))} m\n` +
+                    `${l.name} (dibuat otomatis)\nKabel ${s}C, dipakai ${fmt(Math.ceil(l.load))} core\nPanjang ${fmt(Math.round(l.len))} m\n` +
                     (l.tap ? `Disambung ke ${l.tap.name}\n` : '') +
                     (l.odcs.length ? `ODC: ${l.odcs.map(o => o.name).join(', ')}` : '')));
                 styleFor(pm, s);
@@ -1265,7 +1386,6 @@
                 g.appendChild(mk('coordinates', l.coords.map(ll).join(' ')));
                 pm.appendChild(g); F.appendChild(pm);
             });
-            top.appendChild(F);
         });
         if (B.jcs.length) {
             const F = mk('Folder'); F.appendChild(mk('name', 'JC BARU'));
@@ -1285,7 +1405,7 @@
             });
             top.appendChild(F);
         }
-        D.appendChild(top);
+        if (top.children.length > 2) D.appendChild(top);
         const kml = new XMLSerializer().serializeToString(doc);
         const zip = new JSZip();
         zip.file('doc.kml', kml.startsWith('<?xml') ? kml : '<?xml version="1.0" encoding="UTF-8"?>\n' + kml);
@@ -1301,15 +1421,73 @@
 
     async function downloadKmz() {
         const B = lastBuild; if (!B) return;
+        const merge = $('mergeFolders') && $('mergeFolders').checked;
         const btn = $('btnUnduh'); btn.disabled = true; btn.textContent = 'Menyiapkan…';
         try {
-            const blob = await makeKmz(B);
+            const blob = await makeKmz(B, merge);
             const a = document.createElement('a');
             a.href = URL.createObjectURL(blob);
-            a.download = B.refFile.name.replace(/\.(kmz|kml)$/i, '') + ' - feeder baru.kmz';
+            a.download = B.refFile.name.replace(/\.(kmz|kml)$/i, '') + (merge ? ' - lengkap.kmz' : ' - feeder baru.kmz');
             document.body.appendChild(a); a.click(); a.remove();
             setTimeout(() => URL.revokeObjectURL(a.href), 4000);
         } finally { btn.disabled = false; btn.textContent = 'Unduh KMZ'; }
+    }
+
+    // ----- peta interaktif (Leaflet) -----
+    let mapObj = null, mapLines = [];
+    const lineWeight = s => s >= 288 ? 6 : s >= 144 ? 5 : s >= 96 ? 4.5 : s >= 48 ? 4 : 3;
+    function drawMap(B, styles) {
+        if (mapObj) { mapObj.remove(); mapObj = null; }
+        const el = $('map'); if (!el || !window.L) return false;
+        const m = L.map(el, { preferCanvas: true, zoomControl: true });
+        const osm = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+            { maxZoom: 21, maxNativeZoom: 19, attribution: '&copy; OpenStreetMap' });
+        const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            { maxZoom: 21, maxNativeZoom: 19, attribution: 'Citra &copy; Esri' });
+        osm.addTo(m);
+        const toLL = xy => { const [lo, la] = B.P.b(xy[0], xy[1]); return [la, lo]; };
+        const gOld = L.layerGroup(), gNew = L.layerGroup(), gOdcOld = L.layerGroup(), gOdcNew = L.layerGroup(), gFail = L.layerGroup(), gJc = L.layerGroup();
+        B.feeders.forEach(f => {
+            const col = (styles[f.size] && styles[f.size].color) || '#7A8794';
+            f.lines.forEach(l => L.polyline(l.map(([lo, la]) => [la, lo]), { color: col, weight: lineWeight(f.size) - 1, opacity: .5, dashArray: '7 6' })
+                .bindTooltip(`${esc(f.name)} (kabel lama)`, { sticky: true }).addTo(gOld));
+        });
+        mapLines = B.lines.map((l, i) => L.polyline(l.coords.map(toLL), { color: styles[l.size].color, weight: lineWeight(l.size) + 1, opacity: .95, baseColor: styles[l.size].color, baseWeight: lineWeight(l.size) + 1 })
+            .bindPopup(`<b>${esc(l.name)}</b><br>Kabel ${l.size}C, pakai ${fmt(Math.ceil(l.load))} core<br>Panjang ${fmt(Math.round(l.len))} m` +
+                (l.tap ? `<br>Disambung ke ${esc(l.tap.name)}` : '') + (l.odcs.length ? `<br>${fmt(l.odcs.length)} ODC: ${l.odcs.map(o => esc(o.name)).join(', ')}` : ''))
+            .on('click', e => highlight(e.target)).on('popupclose', e => { if (hiLine === e.target) highlight(null); })
+            .addTo(gNew));
+        B.served.forEach(o => L.circleMarker([o.lat, o.lon], { radius: 2.5, color: '#5E6B76', weight: 1, fillColor: '#A9B6C2', fillOpacity: 1 }).bindTooltip(esc(o.name)).addTo(gOdcOld));
+        (B.accepted || []).forEach(a => L.circleMarker([a.o.lat, a.o.lon], { radius: 3, color: '#fff', weight: 1, fillColor: '#14212B', fillOpacity: 1 }).bindTooltip(esc(a.o.name)).addTo(gOdcNew));
+        B.failed.forEach(f => L.circleMarker([f.o.lat, f.o.lon], { radius: 4.5, color: '#D9661F', weight: 2, fillColor: '#fff', fillOpacity: 1 }).bindTooltip(`${esc(f.o.name)}: ${esc(f.why)}`).addTo(gFail));
+        B.jcs.forEach(j => L.circleMarker(toLL(j.xy), { radius: 4.5, color: '#14212B', weight: 2, fillColor: '#FCE7A6', fillOpacity: 1 }).bindTooltip(`${esc(j.name)}, ke ${esc(j.cable.name)}`).addTo(gJc));
+        [gOld, gNew, gOdcOld, gOdcNew, gFail, gJc].forEach(g => g.addTo(m));
+        L.control.layers({ 'Peta jalan': osm, 'Satelit': sat },
+            { 'Kabel lama': gOld, 'Kabel baru': gNew, 'ODC sudah tersambung': gOdcOld, 'ODC jalur baru': gOdcNew, 'ODC belum dapat jalur': gFail, 'JC baru': gJc },
+            { collapsed: true }).addTo(m);
+        L.control.scale({ imperial: false }).addTo(m);
+        const pts = [];
+        B.lines.forEach(l => l.coords.forEach(c => pts.push(toLL(c))));
+        B.failed.forEach(f => pts.push([f.o.lat, f.o.lon]));
+        if (!pts.length) B.unserved.forEach(o => pts.push([o.lat, o.lon]));
+        if (!pts.length) B.feeders.forEach(f => f.lines.forEach(l => l.forEach(([lo, la]) => pts.push([la, lo]))));
+        if (pts.length) m.fitBounds(L.latLngBounds(pts), { padding: [24, 24] });
+        setTimeout(() => m.invalidateSize(), 50);
+        mapObj = m;
+        return true;
+    }
+    let hiLine = null;
+    function highlight(pl) {
+        if (hiLine && hiLine !== pl && hiLine._map) hiLine.setStyle({ color: hiLine.options.baseColor, weight: hiLine.options.baseWeight });
+        hiLine = pl;
+        if (pl) { pl.setStyle({ color: '#14212B', weight: pl.options.baseWeight + 3 }); pl.bringToFront(); }
+    }
+    function focusLine(i) {
+        if (!mapObj || !mapLines[i]) return;
+        mapObj.fitBounds(mapLines[i].getBounds(), { padding: [40, 40], maxZoom: 18 });
+        highlight(mapLines[i]);
+        mapLines[i].openPopup();
+        $('map').scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
     // ----- pratinjau peta sederhana (tanpa peta dasar) -----
@@ -1343,62 +1521,91 @@
         const styles = sizeStyles(B);
         const ok = B.accepted ? B.accepted.length : 0;
         const totalLen = B.lines.reduce((s, l) => s + l.len, 0);
+        const notesHtml = B.notes.length ? `<ul class="notes">${B.notes.map(n => `<li>${n}</li>`).join('')}</ul>` : '';
         if (!B.unserved.length) {
             $('result').innerHTML = `<div class="headline"><span class="big">${fmt(B.served.length)}</span>
                 <span class="headline-text">dari <b>${fmt(B.served.length)}</b> ODC sudah tersambung ke kabel yang ada</span></div>
-                <p class="subline">Tidak ada ODC yang perlu dibuatkan jalur baru.</p>
-                ${B.notes.length ? `<ul class="notes">${B.notes.map(n => `<li>${n}</li>`).join('')}</ul>` : ''}`;
+                <p class="subline">Tidak ada ODC yang perlu dibuatkan jalur baru.</p>${notesHtml}`;
             return;
         }
         const bySize = NEW_SIZES.slice().reverse().map(s => ({ s, ls: B.lines.filter(l => l.size === s) })).filter(g => g.ls.length);
-        const legend = `<div class="legend">
-            <span><i style="background:#A9B6C2"></i>Kabel lama</span>
-            ${bySize.map(g => `<span><i style="background:${styles[g.s].color}"></i>${g.s}C baru</span>`).join('')}
-            <span><i class="dot" style="background:#14212B"></i>ODC dapat jalur</span>
-            ${B.failed.length ? `<span><i class="dot" style="background:#fff;box-shadow:inset 0 0 0 2px #D9661F"></i>ODC belum dapat jalur</span>` : ''}
-        </div>`;
+        const idxOf = new Map(B.lines.map((l, i) => [l, i]));
+
+        // alasan gagal dikelompokkan
+        const reasons = new Map();
+        B.failed.forEach(f => reasons.set(f.why, (reasons.get(f.why) || 0) + 1));
+        const reasonText = [...reasons].map(([w, n]) => `${fmt(n)} ${w}`).join(', ');
+
         const table = bySize.length ? `<table class="size-table">
-            <thead><tr><th>Kabel baru</th><th class="n">Jumlah ruas</th><th class="n">Panjang</th></tr></thead>
+            <thead><tr><th>Kabel baru</th><th class="n">Jumlah kabel</th><th class="n">ODC</th><th class="n">Panjang</th></tr></thead>
             <tbody>${bySize.map(g => `<tr><td><span class="swatch" style="background:${styles[g.s].color}"></span>${g.s}C</td>
-                <td class="n">${fmt(g.ls.length)}</td><td class="n">${fmt(Math.round(g.ls.reduce((s, l) => s + l.len, 0)))} m</td></tr>`).join('')}
-                <tr><td><b>Total</b></td><td class="n">${fmt(B.lines.length)}</td><td class="n">${fmt(Math.round(totalLen))} m</td></tr>
+                <td class="n">${fmt(g.ls.length)}</td><td class="n">${fmt(g.ls.reduce((s, l) => s + l.odcs.length, 0))}</td>
+                <td class="n">${fmt(Math.round(g.ls.reduce((s, l) => s + l.len, 0)))} m</td></tr>`).join('')}
+                <tr><td><b>Total</b></td><td class="n">${fmt(B.lines.length)}</td><td class="n">${fmt(ok)}</td><td class="n">${fmt(Math.round(totalLen))} m</td></tr>
             </tbody></table>` : '';
+
+        // pemakaian core kabel lama: kabel 48C ke atas + kabel yang disambung cabang baru
+        const tapped = new Set(B.jcs.map(j => j.cable));
+        const dup = new Map(); B.feeders.forEach(f => dup.set(f.name, (dup.get(f.name) || 0) + 1));
+        const label = f => dup.get(f.name) < 2 ? f.name : `${f.name} #${B.feeders.filter(x => x.name === f.name).indexOf(f) + 1}`;
+        const capRows = (B.capRows || []).filter(r => r.size >= 48 || tapped.has(r.f)).sort((a, b) => b.size - a.size || b.after - a.after);
+        const capTable = B.opt.checkCap && capRows.length ? `<h3 class="sec">Pemakaian core kabel lama</h3>
+            <table class="size-table">
+            <thead><tr><th>Kabel</th><th class="n">Sebelum</th><th class="n">Sesudah</th><th class="n">Batas pakai</th></tr></thead>
+            <tbody>${capRows.map(r => {
+                const full = r.after >= r.usable, pct = Math.min(100, r.after / r.usable * 100);
+                return `<tr><td>${esc(label(r.f))}</td><td class="n">${fmt(r.before)}</td>
+                <td class="n${full ? ' full' : ''}">${fmt(r.after)}${full ? ' penuh' : ''}<span class="bar${full ? ' full' : ''}"><i style="width:${pct}%"></i></span></td>
+                <td class="n">${fmt(r.usable)} <span style="color:var(--muted);font-size:13px">dari ${fmt(r.size)}</span></td></tr>`;
+            }).join('')}</tbody></table>
+            <p class="map-hint">Core dihitung dari ODC di kabel itu dan semua cabangnya, ${fmt(B.opt.cores)} core per ODC, cadangan ${fmt(B.opt.spare)}%.</p>` : '';
+
         const groups = bySize.map(g => {
-            const rows = g.ls.map(l => rowHtml({
-                name: l.name,
-                sub: `${fmt(Math.round(l.len))} m, pakai ${fmt(Math.ceil(l.load))} core${l.tap ? `, disambung ke ${l.tap.name}` : ''}`,
-                color: styles[g.s].color,
-                items: l.odcs.map(o => ({ name: o.name })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
-                countText: fmt(l.odcs.length)
-            }, '')).join('');
+            const rows = g.ls.map(l => {
+                const i = idxOf.get(l);
+                return rowHtml({
+                    name: l.name,
+                    sub: `${fmt(Math.round(l.len))} m, pakai ${fmt(Math.ceil(l.load))} core${l.tap ? `, disambung ke ${l.tap.name}` : ''}`,
+                    color: styles[g.s].color,
+                    items: l.odcs.map(o => ({ name: o.name })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
+                    countText: fmt(l.odcs.length)
+                }, '').replace('<details class="', `<details data-line="${i}" class="`);
+            }).join('');
             return `<li><details class="group">
                 <summary><span class="tick" style="background:${styles[g.s].color}"></span>
-                <span class="row-name">${g.s}C baru<span class="row-sub">${fmt(g.ls.length)} ruas, angka di kanan adalah jumlah ODC</span></span>
+                <span class="row-name">${g.s}C baru<span class="row-sub">${fmt(g.ls.length)} kabel. Klik nama kabel untuk melihatnya di peta.</span></span>
                 <span class="count">${fmt(g.ls.reduce((s, l) => s + l.odcs.length, 0))}</span><span class="chev" aria-hidden="true"></span></summary>
                 <ul class="rows">${rows}</ul></details></li>`;
         }).join('');
         const failedRow = B.failed.length ? rowHtml({
-            name: 'ODC belum dapat jalur', sub: 'Ada di folder ODC BELUM DAPAT JALUR di KMZ',
+            name: 'ODC belum dapat jalur', sub: reasonText,
             items: B.failed.map(f => ({ name: f.o.name, why: f.why }))
         }, '', 'outside', false, true) : '';
 
+        const hasMap = !!window.L;
         $('result').innerHTML = `
             <div class="headline">
                 <span class="big">${fmt(ok)}</span>
                 <span class="headline-text">dari <b>${fmt(B.unserved.length)}</b> ODC yang belum tersambung dibuatkan jalur baru</span>
             </div>
             <p class="subline">${fmt(B.served.length)} ODC sudah tersambung ke kabel lama.
-                ${B.failed.length ? `<span class="warn">${fmt(B.failed.length)} ODC belum dapat jalur.</span>` : ''}</p>
-            <div class="actions">
-                ${B.lines.length ? `<button type="button" class="secondary" id="btnUnduh">Unduh KMZ</button>
-                <span class="meta">Berisi file kabelmu yang asli + folder FEEDER BARU (otomatis).</span>` : ''}
-            </div>
-            ${previewSvg(B, styles)}
-            ${legend}
+                ${B.failed.length ? `<span class="warn">${fmt(B.failed.length)} ODC belum dapat jalur: ${esc(reasonText)}.</span>` : ''}</p>
+            ${B.lines.length ? `<div class="actions">
+                <button type="button" class="secondary" id="btnUnduh">Unduh KMZ</button>
+                <label class="inline-check"><input type="checkbox" id="mergeFolders">Masukkan kabel baru ke folder 24C, 48C, dan seterusnya yang sudah ada</label>
+            </div>` : '<div class="actions"></div>'}
+            ${hasMap ? '<div id="map" class="map" role="region" aria-label="Peta jalur kabel"></div><p class="map-hint">Garis putus-putus adalah kabel lama. Klik kabel baru untuk melihat detailnya. Tombol di pojok kanan atas peta untuk ganti ke satelit atau menyembunyikan layer.</p>' : previewSvg(B, styles)}
+            ${hasMap ? '' : `<div class="legend"><span><i style="background:#A9B6C2"></i>Kabel lama</span>${bySize.map(g => `<span><i style="background:${styles[g.s].color}"></i>${g.s}C baru</span>`).join('')}<span><i class="dot" style="background:#14212B"></i>ODC dapat jalur</span>${B.failed.length ? `<span><i class="dot" style="background:#fff;box-shadow:inset 0 0 0 2px #D9661F"></i>ODC belum dapat jalur</span>` : ''}</div>`}
+            <h3 class="sec">Kabel baru</h3>
             ${table}
             <ul class="rows">${groups}${failedRow}</ul>
-            ${B.notes.length ? `<ul class="notes">${B.notes.map(n => `<li>${n}</li>`).join('')}</ul>` : ''}`;
+            ${capTable}
+            ${notesHtml}`;
         if ($('btnUnduh')) $('btnUnduh').addEventListener('click', downloadKmz);
+        if (hasMap) drawMap(B, styles);
+        $('result').querySelectorAll('details[data-line] > summary').forEach(sm => sm.addEventListener('click', () => {
+            focusLine(+sm.parentElement.dataset.line);
+        }));
     }
 
     // ---------- Proses ----------
