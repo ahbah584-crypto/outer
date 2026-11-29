@@ -42,7 +42,7 @@
             font-size: 30px; font-weight: 600; line-height: 1.1;
             letter-spacing: -0.2px; margin: 0 0 6px;
         }
-        header p { margin: 0; color: var(--muted); max-width: 60ch; }
+        header p { margin: 0; color: var(--muted); max-width: 64ch; }
 
         .layout {
             display: grid;
@@ -61,13 +61,13 @@
         .controls { padding: 20px; position: sticky; top: 20px; }
 
         .segmented {
-            display: grid; grid-template-columns: 1fr 1fr;
+            display: grid; grid-template-columns: repeat(3, 1fr);
             background: var(--tint); border: 1px solid var(--line);
             border-radius: 9px; padding: 3px; margin-bottom: 18px;
         }
         .segmented button {
             font: inherit; font-weight: 500; font-size: 14px;
-            border: 0; border-radius: 7px; padding: 9px 8px;
+            border: 0; border-radius: 7px; padding: 9px 4px;
             background: transparent; color: var(--muted); cursor: pointer;
         }
         .segmented button[aria-pressed="true"] {
@@ -77,6 +77,7 @@
 
         .field + .field { margin-top: 12px; }
         .field-label { display: block; font-weight: 600; font-size: 14px; margin-bottom: 6px; }
+        .field-label .opt-tag { font-weight: 400; color: var(--muted); }
 
         .drop {
             position: relative; display: block;
@@ -94,6 +95,10 @@
         .drop-file { display: block; font-weight: 500; overflow-wrap: anywhere; }
         .drop.has-file .drop-file { color: var(--blue-dark); }
         .drop-hint { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; }
+        .clear-file {
+            position: relative; z-index: 1; margin-top: 6px; padding: 0; border: 0; background: none;
+            font: inherit; font-size: 13px; color: var(--blue-dark); text-decoration: underline; cursor: pointer;
+        }
 
         .options {
             margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line);
@@ -108,7 +113,16 @@
             border: 1px solid var(--line); border-radius: 6px; font-variant-numeric: tabular-nums;
         }
         .opt input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--blue); }
-        .unit { color: var(--muted); margin-left: 4px; }
+        .unit { color: var(--muted); margin-left: 4px; display: inline-block; min-width: 14px; }
+        .opt > span { white-space: nowrap; }
+        .sizes { display: flex; gap: 6px; flex-wrap: wrap; }
+        .sizes label {
+            display: inline-flex; align-items: center; gap: 4px; font-size: 13px;
+            border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px; cursor: pointer;
+        }
+        .sizes input { width: 14px; height: 14px; accent-color: var(--blue); margin: 0; }
+        .opt-block { margin-top: 10px; font-size: 14px; }
+        .opt-block > span { display: block; margin-bottom: 6px; }
 
         .primary {
             width: 100%; margin-top: 18px; padding: 13px 16px;
@@ -118,6 +132,12 @@
         }
         .primary:hover { background: var(--blue-dark); }
         .primary:disabled { background: #8FA3BC; cursor: progress; }
+        .secondary {
+            font: inherit; font-weight: 600; font-size: 15px;
+            color: var(--blue-dark); background: #EAF1FB;
+            border: 1px solid #B9CDEA; border-radius: 8px; padding: 9px 16px; cursor: pointer;
+        }
+        .secondary:hover { background: #DCE8F8; }
 
         button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible {
             outline: 2px solid var(--blue); outline-offset: 2px;
@@ -129,7 +149,7 @@
         .empty {
             height: 100%; min-height: 310px;
             display: flex; flex-direction: column; justify-content: center; align-items: flex-start;
-            color: var(--muted); max-width: 42ch;
+            color: var(--muted); max-width: 46ch;
         }
         .empty strong { color: var(--ink); font-size: 17px; font-weight: 600; display: block; margin-bottom: 4px; }
 
@@ -138,6 +158,9 @@
             padding: 12px 14px; border-radius: 0 8px 8px 0; color: #7A3410;
         }
         .error strong { display: block; color: var(--ink); }
+
+        .progress { color: var(--muted); }
+        .progress strong { display: block; color: var(--ink); font-weight: 600; margin-bottom: 2px; }
 
         .headline { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
         .big {
@@ -199,7 +222,7 @@
             width: 8px; height: 8px; border-right: 2px solid #9AA7B2; border-bottom: 2px solid #9AA7B2;
             transform: rotate(-45deg); transition: transform .15s; justify-self: center;
         }
-        details[open] .chev { transform: rotate(45deg); }
+        details[open] > summary .chev { transform: rotate(45deg); }
         .zero .row-name, .zero .count { color: #8C98A2; }
         .zero summary { cursor: default; }
         .zero .chev { visibility: hidden; }
@@ -212,6 +235,7 @@
             display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px 14px;
             font-size: 14px; max-height: 280px; overflow-y: auto;
         }
+        .odc-list.wide { grid-template-columns: 1fr; }
         .odc-list li { font-variant-numeric: tabular-nums; }
         .odc-list .d { color: var(--muted); font-size: 13px; margin-left: 4px; }
         .odc-list mark { background: #FCE7A6; color: inherit; border-radius: 2px; }
@@ -220,6 +244,27 @@
         .notes li + li { margin-top: 4px; }
         .nomatch { padding: 18px 0; color: var(--muted); }
 
+        /* ---------- Buat feeder ---------- */
+        .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 18px 0 16px; }
+        .actions .meta { font-size: 13px; color: var(--muted); }
+        .preview {
+            width: 100%; height: 360px; display: block;
+            background: #F7F9FB; border: 1px solid var(--line); border-radius: 9px;
+        }
+        .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin: 8px 0 18px; }
+        .legend span { display: inline-flex; align-items: center; gap: 6px; }
+        .legend i { display: inline-block; width: 18px; height: 4px; border-radius: 2px; }
+        .legend i.dot { width: 8px; height: 8px; border-radius: 50%; }
+        .size-table { width: 100%; border-collapse: collapse; font-size: 14px; margin-bottom: 18px; }
+        .size-table th, .size-table td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+        .size-table th { font-weight: 600; color: var(--muted); font-size: 13px; }
+        .size-table td.n { text-align: right; font-family: var(--font-num); font-size: 17px; font-variant-numeric: tabular-nums; }
+        .size-table th.n { text-align: right; }
+        .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 8px; }
+        .group > summary { grid-template-columns: 6px 1fr auto 16px; }
+        .group .rows { margin-left: 18px; border-top: 0; }
+        .group .rows > li:last-child { border-bottom: 0; }
+
         footer { margin-top: 20px; font-size: 13px; color: var(--muted); }
 
         @media (max-width: 820px) {
@@ -227,6 +272,7 @@
             .controls { position: static; }
             .big { font-size: 52px; }
             .toolbar input[type="search"] { width: 100%; order: 3; }
+            .preview { height: 280px; }
         }
         @media (prefers-reduced-motion: reduce) {
             .ribbon { animation: none; }
@@ -244,9 +290,10 @@
 
     <div class="layout">
         <section class="panel controls" aria-label="Pengaturan">
-            <div class="segmented" role="group" aria-label="Cara menghitung">
-                <button type="button" id="modeBoundary" aria-pressed="true">Per boundary</button>
-                <button type="button" id="modeFeeder" aria-pressed="false">Per feeder</button>
+            <div class="segmented" role="group" aria-label="Pilih alat">
+                <button type="button" id="modeBoundary" aria-pressed="true">Boundary</button>
+                <button type="button" id="modeFeeder" aria-pressed="false">Feeder</button>
+                <button type="button" id="modeBuat" aria-pressed="false">Buat feeder</button>
             </div>
 
             <div class="field">
@@ -267,6 +314,16 @@
                 </label>
             </div>
 
+            <div class="field" id="roadField" hidden>
+                <span class="field-label" id="roadLabel">File jalan <span class="opt-tag">(tidak wajib)</span></span>
+                <label class="drop" id="roadDrop">
+                    <input type="file" id="roadFile" accept=".kmz,.kml" aria-labelledby="roadLabel">
+                    <span class="drop-file" id="roadName">Kosongkan untuk pakai OpenStreetMap</span>
+                    <span class="drop-hint">Isi kalau mau pakai jalur jalan buatan sendiri (path).</span>
+                </label>
+                <button type="button" class="clear-file" id="roadClear" hidden>Hapus file jalan</button>
+            </div>
+
             <div class="options" id="feederOptions">
                 <div class="opt">
                     <label for="tolerance">Jarak maksimal ke feeder</label>
@@ -282,6 +339,35 @@
                 </div>
             </div>
 
+            <div class="options" id="buatOptions">
+                <div class="opt">
+                    <label for="coresPerOdc">Core feeder per ODC</label>
+                    <span><input type="number" id="coresPerOdc" value="1" min="0.5" step="0.5"><span class="unit"></span></span>
+                </div>
+                <div class="opt">
+                    <label for="spare">Cadangan core</label>
+                    <span><input type="number" id="spare" value="20" min="0" max="100" step="5"><span class="unit">%</span></span>
+                </div>
+                <div class="opt">
+                    <label for="tolB">Jarak ODC ke kabel lama</label>
+                    <span><input type="number" id="tolB" value="10" min="0" step="1" title="ODC yang sejauh ini atau lebih dekat ke kabel lama dianggap sudah tersambung"><span class="unit">m</span></span>
+                </div>
+                <div class="opt-block">
+                    <span>Cabang baru boleh disambung ke kabel</span>
+                    <div class="sizes" id="tapSizes">
+                        <label><input type="checkbox" value="288" checked>288C</label>
+                        <label><input type="checkbox" value="144" checked>144C</label>
+                        <label><input type="checkbox" value="96" checked>96C</label>
+                        <label><input type="checkbox" value="48" checked>48C</label>
+                        <label><input type="checkbox" value="24" checked>24C</label>
+                    </div>
+                </div>
+                <div class="opt" style="margin-top:12px">
+                    <label for="checkCap">Cek sisa core kabel lama</label>
+                    <input type="checkbox" id="checkCap" checked>
+                </div>
+            </div>
+
             <button type="button" class="primary" id="btnHitung">Hitung ODC</button>
         </section>
 
@@ -293,7 +379,7 @@
         </section>
     </div>
 
-    <footer>File hanya dibaca di browser ini, tidak dikirim ke mana pun.</footer>
+    <footer>File hanya dibaca di browser ini. Mode Buat feeder mengambil data jalan dari OpenStreetMap kalau file jalan tidak diisi.</footer>
 </div>
 
 <script>
@@ -303,51 +389,73 @@
     const LIGHT = new Set(['#FFFFFF', '#E9C23A']);
 
     let mode = 'boundary';
-    let last = null;              // hasil hitung terakhir (data mentah)
+    let last = null;              // hasil hitung terakhir (mode boundary/feeder)
+    let lastBuild = null;         // hasil mode buat feeder
     const view = { q: '', sort: 'file' };
 
     const $ = id => document.getElementById(id);
     const fmt = n => n.toLocaleString('id-ID');
     const fmtM = d => d.toLocaleString('id-ID', { maximumFractionDigits: d < 10 ? 1 : 0 });
+    const EMPTY_TEXT = {
+        boundary: 'Pilih kedua file di samping, lalu tekan Hitung ODC.',
+        feeder: 'Pilih kedua file di samping, lalu tekan Hitung ODC.',
+        buat: 'Pilih file kabel yang sudah ada dan file ODC, lalu tekan Buat jalur feeder. File yang sama boleh dipakai untuk keduanya.'
+    };
+    const btnLabel = () => mode === 'buat' ? 'Buat jalur feeder' : 'Hitung ODC';
 
     // ---------- Mode ----------
     function setMode(m) {
         mode = m;
-        const f = m === 'feeder';
-        $('modeBoundary').setAttribute('aria-pressed', String(!f));
-        $('modeFeeder').setAttribute('aria-pressed', String(f));
-        $('refLabel').textContent = f ? 'File feeder' : 'File boundary';
-        $('refHint').textContent = f
-            ? 'Garis feeder. Kalau ada folder yang namanya mengandung "feeder", hanya garis di folder itu yang dipakai.'
-            : 'Polygon atau path tertutup sebagai area.';
-        $('intro').textContent = f
-            ? 'Masukkan file KML/KMZ, lalu lihat berapa ODC yang menempel di tiap feeder.'
-            : 'Masukkan file KML/KMZ, lalu lihat berapa ODC yang masuk ke tiap boundary.';
-        $('feederOptions').classList.toggle('show', f);
-        last = null;
+        $('modeBoundary').setAttribute('aria-pressed', String(m === 'boundary'));
+        $('modeFeeder').setAttribute('aria-pressed', String(m === 'feeder'));
+        $('modeBuat').setAttribute('aria-pressed', String(m === 'buat'));
+        $('refLabel').textContent = { boundary: 'File boundary', feeder: 'File feeder', buat: 'File kabel yang sudah ada' }[m];
+        $('refHint').textContent = {
+            boundary: 'Polygon atau path tertutup sebagai area.',
+            feeder: 'Garis feeder. Kalau ada folder yang namanya mengandung "feeder", hanya garis di folder itu yang dipakai.',
+            buat: 'Kabel 288/144/96/48/24 yang sudah kamu gambar. Ukuran dibaca dari nama kabel atau nama foldernya.'
+        }[m];
+        $('intro').textContent = {
+            boundary: 'Masukkan file KML/KMZ, lalu lihat berapa ODC yang masuk ke tiap boundary.',
+            feeder: 'Masukkan file KML/KMZ, lalu lihat berapa ODC yang menempel di tiap feeder.',
+            buat: 'Masukkan kabel yang sudah ada dan ODC. Untuk ODC yang belum tersambung, jalur kabel baru dibuat lewat jalan, lengkap dengan ukurannya.'
+        }[m];
+        $('feederOptions').classList.toggle('show', m === 'feeder');
+        $('buatOptions').classList.toggle('show', m === 'buat');
+        $('roadField').hidden = m !== 'buat';
+        $('btnHitung').textContent = btnLabel();
+        last = null; lastBuild = null;
         showEmpty();
     }
     $('modeBoundary').onclick = () => setMode('boundary');
     $('modeFeeder').onclick = () => setMode('feeder');
+    $('modeBuat').onclick = () => setMode('buat');
 
     function showEmpty() {
-        $('result').innerHTML = `<div class="empty"><strong>Belum ada hasil</strong>Pilih kedua file di samping, lalu tekan Hitung ODC.</div>`;
+        $('result').innerHTML = `<div class="empty"><strong>Belum ada hasil</strong>${EMPTY_TEXT[mode]}</div>`;
+    }
+    function showProgress(title, text) {
+        $('result').innerHTML = `<div class="progress"><strong>${esc(title)}</strong>${esc(text || '')}</div>`;
     }
 
     // ---------- Kotak file ----------
-    function wireDrop(inputId, dropId, nameId) {
+    function wireDrop(inputId, dropId, nameId, emptyText) {
         const input = $(inputId), drop = $(dropId), name = $(nameId);
         const update = () => {
             const f = input.files[0];
             drop.classList.toggle('has-file', !!f);
-            name.textContent = f ? `${f.name} (${(f.size / 1024).toLocaleString('id-ID', { maximumFractionDigits: 0 })} KB)` : 'Pilih atau tarik file .kmz / .kml';
+            name.textContent = f ? `${f.name} (${(f.size / 1024).toLocaleString('id-ID', { maximumFractionDigits: 0 })} KB)` : emptyText;
+            if (inputId === 'roadFile') $('roadClear').hidden = !f;
         };
         input.addEventListener('change', update);
         ['dragenter', 'dragover'].forEach(e => input.addEventListener(e, () => drop.classList.add('dragover')));
         ['dragleave', 'drop'].forEach(e => input.addEventListener(e, () => drop.classList.remove('dragover')));
+        return update;
     }
-    wireDrop('refFile', 'refDrop', 'refName');
-    wireDrop('odcFile', 'odcDrop', 'odcName');
+    wireDrop('refFile', 'refDrop', 'refName', 'Pilih atau tarik file .kmz / .kml');
+    wireDrop('odcFile', 'odcDrop', 'odcName', 'Pilih atau tarik file .kmz / .kml');
+    const updateRoad = wireDrop('roadFile', 'roadDrop', 'roadName', 'Kosongkan untuk pakai OpenStreetMap');
+    $('roadClear').onclick = () => { $('roadFile').value = ''; updateRoad(); };
 
     // ---------- Util ----------
     function esc(s) {
@@ -357,6 +465,10 @@
     function childText(node, tag) {
         for (const c of node.children) if (c.localName === tag) return c.textContent.trim();
         return '';
+    }
+    function childEl(node, tag) {
+        for (const c of node.children) if (c.localName === tag) return c;
+        return null;
     }
     // Nama folder dari Placemark sampai (tidak termasuk) folder "stop"; tanpa stop = folder terdekat saja
     function folderPath(node, stop) {
@@ -401,6 +513,7 @@
         }
         return best;
     }
+    const tick = () => new Promise(r => setTimeout(r, 15));
 
     // ---------- Baca file ----------
     async function getKml(file) {
@@ -465,7 +578,7 @@
                 out.push({
                     name: childText(pm, 'name') || `Feeder ${out.length + 1}`,
                     folder: folderPath(pm, scope.length ? root : null),
-                    lines, bbox: [minX, minY, maxX, maxY]
+                    lines, bbox: [minX, minY, maxX, maxY], pm
                 });
             });
         });
@@ -588,7 +701,6 @@
                 }
             });
         }
-        // warna tetap per baris, mengikuti urutan di file
         rows.forEach((r, i) => {
             r.color = FIBER[i % FIBER.length];
             r.items.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
@@ -605,17 +717,17 @@
         return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length));
     }
 
-    function rowHtml(r, q, cls = '', open = false) {
+    function rowHtml(r, q, cls = '', open = false, wide = false) {
         const n = r.items.length;
         const tickCls = cls === 'outside' ? 'tick rest' : `tick${LIGHT.has(r.color) ? ' light' : ''}`;
         const tickStyle = cls === 'outside' ? '' : ` style="background:${r.color}"`;
-        const list = n ? `<ul class="odc-list">${r.items.map(it =>
-            `<li>${hl(it.name, q)}${it.d !== undefined ? `<span class="d">${fmtM(it.d)} m</span>` : ''}</li>`).join('')}</ul>` : '';
+        const list = n ? `<ul class="odc-list${wide ? ' wide' : ''}">${r.items.map(it =>
+            `<li>${hl(it.name, q)}${it.d !== undefined ? `<span class="d">${fmtM(it.d)} m</span>` : ''}${it.why ? `<span class="d">${esc(it.why)}</span>` : ''}</li>`).join('')}</ul>` : '';
         return `<li><details class="${n ? '' : 'zero'} ${cls}"${open && n ? ' open' : ''}>
             <summary${n ? '' : ' tabindex="-1"'}>
                 <span class="${tickCls}"${tickStyle}></span>
                 <span class="row-name">${hl(r.name, q)}${r.sub ? `<span class="row-sub">${esc(r.sub)}</span>` : ''}</span>
-                <span class="count">${fmt(n)}</span>
+                <span class="count">${r.countText !== undefined ? r.countText : fmt(n)}</span>
                 <span class="chev" aria-hidden="true"></span>
             </summary>${list}</details></li>`;
     }
@@ -631,7 +743,6 @@
         if (d.kind === 'feeder' && $('hideEmpty').checked) rows = rows.filter(r => r.items.length);
         const hidden = totalRows - rows.length;
 
-        // pita distribusi (selalu dari semua baris, urut terbanyak)
         const segs = all.filter(r => r.items.length).sort((a, b) => b.items.length - a.items.length);
         const restN = d.rest.items.length;
         const sum = segs.reduce((s, r) => s + r.items.length, 0) + restN || 1;
@@ -639,7 +750,6 @@
             `<span class="${LIGHT.has(r.color) ? 'light' : ''}" style="width:${r.items.length / sum * 100}%;background:${r.color}" title="${esc(r.name)}: ${fmt(r.items.length)} ODC"></span>`).join('')
             + (restN ? `<span class="rest" style="width:${restN / sum * 100}%" title="${esc(d.rest.name)}: ${fmt(restN)} ODC"></span>` : '');
 
-        // cari & urutkan
         let matchedByOdc = new Set();
         if (q) {
             rows = rows.filter(r => {
@@ -682,35 +792,633 @@
             </ul>
             ${d.notes.length ? `<ul class="notes">${d.notes.map(n => `<li>${n}</li>`).join('')}</ul>` : ''}`;
 
-        const qInput = $('q');
-        qInput.addEventListener('input', e => {
+        $('q').addEventListener('input', e => {
             view.q = e.target.value;
             const pos = e.target.selectionStart;
             render();
             const again = $('q'); again.focus(); again.setSelectionRange(pos, pos);
         });
         $('sort').addEventListener('change', e => { view.sort = e.target.value; render(); });
-        // pita hanya beranimasi sekali per hasil hitung
         if (render.animated) $('result').querySelector('.ribbon').style.animation = 'none';
         render.animated = true;
     }
 
-    // opsi feeder: jarak = hitung ulang, gabung/sembunyikan = cukup tampil ulang
     $('tolerance').addEventListener('change', () => { if (last) hitung(); });
     $('mergeSame').addEventListener('change', () => { if (last) render(); });
     $('hideEmpty').addEventListener('change', () => { if (last) render(); });
+
+    // =====================================================================
+    //  MODE BUAT FEEDER
+    //  1. ODC yang sudah menempel di kabel lama dianggap tersambung.
+    //  2. Sisa core tiap kabel lama dihitung dari ODC di kabel itu + cabangnya.
+    //  3. Jalan (OpenStreetMap / file jalan) jadi graf. Satu kali Dijkstra dari
+    //     semua titik sambung di kabel yang masih punya core ke semua ODC.
+    //  4. Rute digabung jadi cabang, ukuran tiap ruas = kabel terkecil yang muat.
+    // =====================================================================
+    const NEW_SIZES = [24, 48, 96, 144];
+    const FALLBACK_COLOR = { 24: '#2E9B57', 48: '#E8772E', 96: '#7B4FC9', 144: '#1F5FBF', 288: '#D23B3B' };
+    const TAP_DIST = 25;      // jarak maksimal titik jalan ke kabel lama untuk disambung (m)
+    const MAX_DROP = 100;     // jarak maksimal ODC ke jalan (m)
+    const BEND_DROP = 20;     // ODC sejauh ini dari jalan: kabel dibelokkan lewat ODC
+    const DENSIFY = 20;       // jalan dipecah tiap 20 m supaya titik sambung rapat
+    let roadCache = { key: '', polys: null, source: '' };
+
+    function sizeOf(f) {
+        const m = f.name.match(/(\d{2,3})\s*C\b/i) || (f.folder || '').match(/(\d{2,3})\s*C\b/i);
+        return m ? parseInt(m[1], 10) : 0;
+    }
+
+    function makeProj(lat0) {
+        const kx = 111320 * Math.cos(lat0 * Math.PI / 180), ky = 110574;
+        return { f: (lon, lat) => [lon * kx, lat * ky], b: (x, y) => [x / kx, y / ky] };
+    }
+
+    class SegIndex {
+        constructor(cell = 40) { this.c = cell; this.m = new Map(); }
+        add(s) {
+            const c = this.c;
+            const i0 = Math.floor(Math.min(s.ax, s.bx) / c), i1 = Math.floor(Math.max(s.ax, s.bx) / c);
+            const j0 = Math.floor(Math.min(s.ay, s.by) / c), j1 = Math.floor(Math.max(s.ay, s.by) / c);
+            for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+                const k = i + ',' + j;
+                let a = this.m.get(k); if (!a) { a = []; this.m.set(k, a); }
+                a.push(s);
+            }
+        }
+        nearest(x, y, r, filter) {
+            const c = this.c; let best = null;
+            const i0 = Math.floor((x - r) / c), i1 = Math.floor((x + r) / c);
+            const j0 = Math.floor((y - r) / c), j1 = Math.floor((y + r) / c);
+            for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+                const a = this.m.get(i + ',' + j); if (!a) continue;
+                for (const s of a) {
+                    if (filter && !filter(s)) continue;
+                    const dx = s.bx - s.ax, dy = s.by - s.ay, L = dx * dx + dy * dy;
+                    const t = Math.max(0, Math.min(1, L ? ((x - s.ax) * dx + (y - s.ay) * dy) / L : 0));
+                    const px = s.ax + t * dx, py = s.ay + t * dy, d = Math.hypot(x - px, y - py);
+                    if (d <= r && (!best || d < best.d)) best = { d, s, px, py };
+                }
+            }
+            return best;
+        }
+    }
+
+    class MinHeap {
+        constructor() { this.k = []; this.v = []; }
+        get size() { return this.k.length; }
+        push(key, val) {
+            const k = this.k, v = this.v; let i = k.length; k.push(key); v.push(val);
+            while (i > 0) { const p = (i - 1) >> 1; if (k[p] <= key) break; k[i] = k[p]; v[i] = v[p]; i = p; }
+            k[i] = key; v[i] = val;
+        }
+        pop() {
+            const k = this.k, v = this.v, rk = k[0], rv = v[0], lk = k.pop(), lv = v.pop();
+            if (k.length) {
+                let i = 0; const n = k.length;
+                while (true) {
+                    let c = 2 * i + 1; if (c >= n) break;
+                    if (c + 1 < n && k[c + 1] < k[c]) c++;
+                    if (k[c] >= lk) break;
+                    k[i] = k[c]; v[i] = v[c]; i = c;
+                }
+                k[i] = lk; v[i] = lv;
+            }
+            return [rk, rv];
+        }
+    }
+
+    // ----- kabel lama: tersambung, sambungan, beban core -----
+    function analyzeCables(feeders, odcs, P, opt) {
+        const idx = new SegIndex(40);
+        feeders.forEach((f, id) => {
+            f.id = id; f.size = sizeOf(f); f.direct = [];
+            f.xy = f.lines.map(l => l.map(([lo, la]) => P.f(lo, la)));
+            f.xy.forEach(l => { for (let i = 0; i < l.length - 1; i++) idx.add({ ax: l[i][0], ay: l[i][1], bx: l[i + 1][0], by: l[i + 1][1], f: id }); });
+        });
+        const served = [], unserved = [];
+        odcs.forEach(o => {
+            o.xy = P.f(o.lon, o.lat);
+            const n = idx.nearest(o.xy[0], o.xy[1], opt.tol);
+            if (n) { feeders[n.s.f].direct.push(o); served.push(o); } else unserved.push(o);
+        });
+        // kabel saling tersambung kalau ujung kabel menempel (≤ 15 m) ke kabel lain
+        const adj = feeders.map(() => new Set());
+        feeders.forEach(f => f.xy.forEach(l => [l[0], l[l.length - 1]].forEach(p => {
+            const n = idx.nearest(p[0], p[1], 15, s => s.f !== f.id);
+            if (n) { adj[f.id].add(n.s.f); adj[n.s.f].add(f.id); }
+        })));
+        // telusuri dari kabel terbesar (biasanya 288) ke cabang-cabangnya
+        const parent = new Array(feeders.length).fill(-2), order = [];
+        feeders.slice().sort((a, b) => b.size - a.size).forEach(r => {
+            if (parent[r.id] !== -2) return;
+            parent[r.id] = -1; const q = [r.id];
+            while (q.length) {
+                const u = q.shift(); order.push(u);
+                [...adj[u]].sort((a, b) => feeders[b].size - feeders[a].size)
+                    .forEach(v => { if (parent[v] === -2) { parent[v] = u; q.push(v); } });
+            }
+        });
+        const usable = s => s ? Math.floor(s / (1 + opt.spare / 100)) : Infinity;
+        const load = feeders.map(f => f.direct.length * opt.cores);
+        for (let k = order.length - 1; k >= 0; k--) { const u = order[k]; if (parent[u] >= 0) load[parent[u]] += load[u]; }
+        const remaining = feeders.map((f, i) => usable(f.size) - load[i]);
+        return { idx, served, unserved, parent, load, remaining, usable };
+    }
+
+    // ----- data jalan -----
+    async function fetchRoadsOSM(s, w, n, e) {
+        const q = `[out:json][timeout:120];way["highway"]["highway"!~"^(motorway|motorway_link|proposed|construction|abandoned|razed|steps|corridor|elevator|platform|bus_stop|raceway|bridleway)$"]["area"!="yes"](${s.toFixed(5)},${w.toFixed(5)},${n.toFixed(5)},${e.toFixed(5)});out geom;`;
+        const urls = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+        for (const u of urls) {
+            try {
+                const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+                if (!r.ok) throw new Error('HTTP ' + r.status);
+                const j = await r.json();
+                return (j.elements || []).filter(x => x.type === 'way' && x.geometry)
+                    .map(x => x.geometry.filter(Boolean).map(g => [g.lon, g.lat])).filter(p => p.length >= 2);
+            } catch (err) { /* coba server berikutnya */ }
+        }
+        throw new Error('Data jalan dari OpenStreetMap tidak bisa diambil. Cek koneksi internet lalu coba lagi beberapa saat, atau isi file jalan sendiri.');
+    }
+
+    function buildGraph(polys, P, snapEnds) {
+        const nx = [], ny = [], adj = [], edges = [], isDrop = [], key = new Map();
+        const idx = new SegIndex(40);
+        const node = (x, y) => {
+            const k = Math.round(x * 2) + ',' + Math.round(y * 2);
+            let id = key.get(k);
+            if (id === undefined) { id = nx.length; nx.push(x); ny.push(y); adj.push([]); isDrop.push(false); key.set(k, id); }
+            return id;
+        };
+        const freeNode = (x, y) => { const id = nx.length; nx.push(x); ny.push(y); adj.push([]); isDrop.push(false); return id; };
+        const addEdge = (a, b) => {
+            if (a === b) return -1;
+            const e = { id: edges.length, a, b, w: Math.hypot(nx[a] - nx[b], ny[a] - ny[b]), alive: true, ax: nx[a], ay: ny[a], bx: nx[b], by: ny[b] };
+            edges.push(e); adj[a].push(e.id); adj[b].push(e.id); idx.add(e); return e.id;
+        };
+        polys.forEach(pl => {
+            const pts = pl.map(([lo, la]) => P.f(lo, la));
+            let prev = node(pts[0][0], pts[0][1]);
+            for (let i = 1; i < pts.length; i++) {
+                const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+                const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / DENSIFY));
+                for (let k = 1; k <= n; k++) {
+                    const cur = node(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n);
+                    addEdge(prev, cur); prev = cur;
+                }
+            }
+        });
+        const split = (eid, px, py) => {
+            const e = edges[eid];
+            const p = node(px, py);
+            if (p === e.a || p === e.b) return p;
+            e.alive = false;
+            adj[e.a] = adj[e.a].filter(x => x !== eid); adj[e.b] = adj[e.b].filter(x => x !== eid);
+            addEdge(e.a, p); addEdge(p, e.b);
+            return p;
+        };
+        const attach = (x, y, r, filter) => {
+            const n = idx.nearest(x, y, r, s => s.alive && (!filter || filter(s)));
+            return n ? { p: split(n.s.id, n.px, n.py), d: n.d } : null;
+        };
+        // file jalan buatan sendiri: ujung path yang menggantung disambung ke jalan terdekat (≤ 10 m)
+        if (snapEnds) {
+            const ends = [];
+            for (let i = 0; i < nx.length; i++) if (adj[i].length === 1) ends.push(i);
+            ends.forEach(u => {
+                const r = attach(nx[u], ny[u], 10, s => s.a !== u && s.b !== u);
+                if (r && r.d > 0.01) addEdge(u, r.p);
+            });
+        }
+        return { nx, ny, adj, edges, isDrop, node, freeNode, addEdge, attach };
+    }
+
+    function dijkstra(G, sources) {
+        const N = G.nx.length;
+        const dist = new Float64Array(N).fill(Infinity), pred = new Int32Array(N).fill(-1), src = new Int32Array(N).fill(-1);
+        const h = new MinHeap();
+        sources.forEach((s, i) => { if (s.d0 < dist[s.node]) { dist[s.node] = s.d0; src[s.node] = i; pred[s.node] = -1; h.push(s.d0, s.node); } });
+        while (h.size) {
+            const [d, u] = h.pop();
+            if (d > dist[u]) continue;
+            for (const eid of G.adj[u]) {
+                const e = G.edges[eid]; const v = e.a === u ? e.b : e.a; const nd = d + e.w;
+                if (nd < dist[v]) { dist[v] = nd; pred[v] = u; src[v] = src[u]; h.push(nd, v); }
+            }
+        }
+        return { dist, pred, src };
+    }
+
+    // Douglas–Peucker, biar titik di jalan lurus tidak kebanyakan
+    function simplify(pts, tol) {
+        if (pts.length <= 2) return pts;
+        const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+        const st = [[0, pts.length - 1]];
+        while (st.length) {
+            const [a, b] = st.pop(); let md = 0, mi = -1;
+            const [ax, ay] = pts[a], [bx, by] = pts[b], dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 1;
+            for (let i = a + 1; i < b; i++) { const d = Math.abs((pts[i][0] - ax) * dy - (pts[i][1] - ay) * dx) / L; if (d > md) { md = d; mi = i; } }
+            if (md > tol) { keep[mi] = 1; st.push([a, mi], [mi, b]); }
+        }
+        return pts.filter((_, i) => keep[i]);
+    }
+    const polyLen = pts => pts.reduce((s, p, i) => i ? s + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0, 0);
+
+    // warna garis dari style kabel lama (supaya ikut warna SURGE di file)
+    function lineColorOf(xml, pm) {
+        const fromStyle = st => {
+            const ls = st && els(st, 'LineStyle')[0];
+            const c = ls && childText(ls, 'color');
+            return c && /^[0-9a-f]{8}$/i.test(c) ? '#' + c.slice(6, 8) + c.slice(4, 6) + c.slice(2, 4) : null;
+        };
+        const inline = childEl(pm, 'Style');
+        if (inline) { const c = fromStyle(inline); if (c) return c; }
+        let url = childText(pm, 'styleUrl').replace(/^.*#/, '');
+        for (let guard = 0; url && guard < 4; guard++) {
+            const el = els(xml, 'Style').concat(els(xml, 'StyleMap')).find(s => s.getAttribute('id') === url);
+            if (!el) return null;
+            if (el.localName === 'Style') return fromStyle(el);
+            const pair = els(el, 'Pair').find(p => childText(p, 'key') === 'normal') || els(el, 'Pair')[0];
+            url = pair ? childText(pair, 'styleUrl').replace(/^.*#/, '') : '';
+        }
+        return null;
+    }
+
+    async function buatFeeder(refFile, odcFile, roadFile) {
+        const opt = {
+            cores: Math.max(0.01, parseFloat($('coresPerOdc').value) || 1),
+            spare: Math.max(0, parseFloat($('spare').value) || 0),
+            tol: Math.max(0, parseFloat($('tolB').value) || 0),
+            taps: new Set([...$('tapSizes').querySelectorAll('input:checked')].map(i => +i.value)),
+            checkCap: $('checkCap').checked
+        };
+        showProgress('Membaca file…');
+        await tick();
+        const refText = await getKml(refFile);
+        const xmlRef = toXml(refText, refFile.name);
+        const { feeders } = parseFeeders(xmlRef);
+        if (!feeders.length) throw new Error('File kabel tidak berisi garis (path).');
+        const { odcs, scopeNames } = parsePoints(toXml(odcFile === refFile ? refText : await getKml(odcFile), odcFile.name));
+        if (!odcs.length) throw new Error('File ODC tidak berisi titik (Point).');
+
+        const lat0 = odcs.reduce((s, o) => s + o.lat, 0) / odcs.length;
+        const P = makeProj(lat0);
+        const A = analyzeCables(feeders, odcs, P, opt);
+        const notes = [];
+        if (scopeNames.length) notes.push(`Titik ODC diambil dari folder ${scopeNames.map(esc).join(', ')}.`);
+        const unknown = feeders.filter(f => !f.size);
+        if (unknown.length) notes.push(`${fmt(unknown.length)} kabel tidak terbaca ukurannya (nama/folder tanpa angka seperti 24C), jadi tidak dipakai untuk sambungan baru.`);
+        const over = feeders.filter((f, i) => f.size && A.remaining[i] < 0);
+        if (opt.checkCap && over.length) {
+            notes.push(`Kabel lama yang sudah melebihi batas pakai (dengan cadangan ${fmt(opt.spare)}%): ` +
+                over.slice(0, 8).map(f => `${esc(f.name)} (${fmt(Math.ceil(A.load[f.id]))} dari ${fmt(A.usable(f.size))} core)`).join(', ') +
+                (over.length > 8 ? `, dan ${fmt(over.length - 8)} lainnya` : '') + '. Kabel ini dan kabel di bawahnya tidak bisa ditambah cabang.');
+        }
+
+        const avail = c => { if (!opt.checkCap) return Infinity; let m = Infinity; for (let u = c; u >= 0; u = A.parent[u]) m = Math.min(m, A.remaining[u]); return m; };
+        const consume = (c, k) => { for (let u = c; u >= 0; u = A.parent[u]) A.remaining[u] -= k; };
+        const failed = [];
+
+        const base = { opt, notes, served: A.served, unserved: A.unserved, failed, lines: [], jcs: [], feeders, xmlRef, refFile, P };
+        if (!A.unserved.length) return base;
+
+        // ----- area & jalan -----
+        let polys, source;
+        if (roadFile) {
+            showProgress('Membaca file jalan…'); await tick();
+            const rx = toXml(await getKml(roadFile), roadFile.name);
+            polys = els(rx, 'LineString').map(ls => els(ls, 'coordinates')[0]).filter(Boolean).map(c => parseCoords(c.textContent)).filter(p => p.length >= 2);
+            if (!polys.length) throw new Error('File jalan tidak berisi garis (path).');
+            source = `file ${roadFile.name}`;
+        } else {
+            const pts = A.unserved.map(o => [o.lon, o.lat]);
+            feeders.forEach(f => { if (f.size && opt.taps.has(f.size)) f.lines.forEach(l => l.forEach(p => pts.push(p))); });
+            let s = Infinity, w = Infinity, n = -Infinity, e = -Infinity;
+            pts.forEach(([lo, la]) => { if (la < s) s = la; if (la > n) n = la; if (lo < w) w = lo; if (lo > e) e = lo; });
+            const pad = 0.003; s -= pad; n += pad; w -= pad; e += pad;
+            const areaKm2 = (n - s) * 110.574 * (e - w) * 111.32 * Math.cos(lat0 * Math.PI / 180);
+            if (areaKm2 > 250) throw new Error(`Area terlalu luas (${fmt(Math.round(areaKm2))} km²). Pisahkan file per area dulu, atau pakai file jalan sendiri.`);
+            const key = [s, w, n, e].map(v => v.toFixed(4)).join(',');
+            if (roadCache.key === key) { polys = roadCache.polys; }
+            else {
+                showProgress('Mengambil data jalan dari OpenStreetMap…', `Area sekitar ${fmt(Math.round(areaKm2 * 10) / 10)} km². Biasanya beberapa detik.`);
+                polys = await fetchRoadsOSM(s, w, n, e);
+                if (!polys.length) throw new Error('OpenStreetMap tidak punya data jalan di area ini.');
+                roadCache = { key, polys };
+            }
+            source = 'OpenStreetMap';
+        }
+        notes.unshift(`Jalan diambil dari ${esc(source)} (${fmt(polys.length)} ruas).`);
+
+        showProgress('Menyusun jaringan jalan…'); await tick();
+        const G = buildGraph(polys, P, !!roadFile);
+
+        // ODC yang belum tersambung ditempelkan ke jalan terdekat
+        const pending = [];
+        A.unserved.forEach(o => {
+            const r = G.attach(o.xy[0], o.xy[1], MAX_DROP);
+            if (!r) { failed.push({ o, why: `lebih dari ${MAX_DROP} m dari jalan` }); return; }
+            if (r.d < 1) { o.node = r.p; o.drop = 0; }
+            else { o.node = G.freeNode(o.xy[0], o.xy[1]); G.isDrop[o.node] = true; G.addEdge(o.node, r.p); o.drop = r.d; }
+            pending.push(o);
+        });
+
+        // ----- rute: Dijkstra dari semua titik sambung, ulangi kalau ada kabel yang penuh -----
+        showProgress('Mencari rute lewat jalan…'); await tick();
+        const tappable = new Set(feeders.filter(f => f.size && opt.taps.has(f.size) && avail(f.id) >= opt.cores).map(f => f.id));
+        const accepted = [];
+        let todo = pending, iter = 0;
+        for (; iter < 8 && todo.length && tappable.size; iter++) {
+            const taps = [];
+            for (let u = 0; u < G.nx.length; u++) {
+                if (G.isDrop[u]) continue;
+                const n = A.idx.nearest(G.nx[u], G.ny[u], TAP_DIST, s => tappable.has(s.f));
+                if (n) taps.push({ node: u, d0: n.d, cable: n.s.f, px: n.px, py: n.py });
+            }
+            if (!taps.length) break;
+            const R = dijkstra(G, taps);
+            const next = [];
+            todo.slice().sort((a, b) => R.dist[a.node] - R.dist[b.node]).forEach(o => {
+                if (!isFinite(R.dist[o.node])) { next.push(o); return; }
+                const tap = taps[R.src[o.node]];
+                if (avail(tap.cable) >= opt.cores) {
+                    consume(tap.cable, opt.cores);
+                    const path = []; for (let u = o.node; u !== -1; u = R.pred[u]) path.push(u);
+                    accepted.push({ o, path, tap, it: iter });
+                } else next.push(o);
+            });
+            [...tappable].forEach(c => { if (avail(c) < opt.cores) tappable.delete(c); });
+            if (next.length === todo.length) { todo = next; break; }
+            todo = next;
+        }
+        todo.forEach(o => failed.push({ o, why: tappable.size ? 'tidak ada jalan yang tersambung ke kabel' : 'kabel di sekitarnya sudah penuh' }));
+
+        // ----- gabungkan rute jadi pohon kabel -----
+        const T = new Map();
+        const K = (it, u) => it + ':' + u;
+        accepted.forEach(a => {
+            a.path.forEach((u, i) => {
+                const k = K(a.it, u);
+                let t = T.get(k);
+                if (!t) { t = { k, u, parent: i < a.path.length - 1 ? K(a.it, a.path[i + 1]) : null, children: [], load: 0, odc: null, tap: null }; T.set(k, t); }
+                t.load += opt.cores;
+                if (i === 0) t.odc = a.o;
+                if (i === a.path.length - 1) t.tap = a.tap;
+            });
+        });
+        T.forEach(t => { if (t.parent) T.get(t.parent).children.push(t.k); });
+
+        const usable = A.usable;
+        const sizeFor = l => { const c = Math.ceil(l - 1e-9); for (const s of NEW_SIZES) if (c <= usable(s)) return s; return 144; };
+        const isDropLeaf = k => { const t = T.get(k); return t.children.length === 0 && t.odc && G.isDrop[t.u]; };
+        const absorbed = new Map();   // node -> drop leaf yang dilewati kabel (ODC dekat jalan)
+        T.forEach(t => { const d = t.children.find(c => isDropLeaf(c) && T.get(c).odc.drop <= BEND_DROP); if (d) absorbed.set(t.k, d); });
+        const pos = k => { const ab = absorbed.get(k); const u = T.get(ab || k).u; return [G.nx[u], G.ny[u]]; };
+
+        const lines = [], jcs = [], overflow = [];
+        const queue = [];
+        T.forEach(t => { if (!t.parent && t.tap) queue.push({ start: [t.tap.px, t.tap.py], k: t.k, tap: t.tap }); });
+        queue.forEach(q => jcs.push({ xy: q.start, cable: feeders[q.tap.cable] }));
+        while (queue.length) {
+            const q = queue.shift();
+            const size = sizeFor(T.get(q.k).load);
+            const coords = [q.start], odcList = [];
+            let cur = q.k;
+            while (true) {
+                const t = T.get(cur);
+                coords.push(pos(cur));
+                if (t.odc) odcList.push(t.odc);
+                const ab = absorbed.get(cur); if (ab) odcList.push(T.get(ab).odc);
+                const kids = t.children.filter(c => c !== ab);
+                const drops = kids.filter(isDropLeaf), cont = kids.filter(c => !isDropLeaf(c));
+                if (cont.length === 1 && !drops.length && sizeFor(T.get(cont[0]).load) === size) { cur = cont[0]; continue; }
+                kids.forEach(c => queue.push({ start: pos(cur), k: c }));
+                break;
+            }
+            const load = T.get(q.k).load;
+            if (Math.ceil(load) > usable(144)) overflow.push(load);
+            const simple = simplify(coords, 1);
+            lines.push({ size, coords: simple, len: polyLen(simple), load, odcs: odcList, tap: q.tap ? feeders[q.tap.cable] : null });
+        }
+        if (overflow.length) notes.push(`${fmt(overflow.length)} ruas butuh lebih dari ${fmt(usable(144))} core (batas 144C dengan cadangan). Ruas itu tetap diberi 144C, perlu dipecah manual.`);
+        if (iter > 1) notes.push('Sebagian kabel penuh di tengah proses, jadi ODC sisanya dicarikan kabel lain yang masih punya core.');
+
+        // urut: ukuran besar dulu, lalu panjang
+        lines.sort((a, b) => b.size - a.size || b.len - a.len);
+        const seq = {};
+        lines.forEach(l => { seq[l.size] = (seq[l.size] || 0) + 1; l.name = `BARU ${l.size}C-${String(seq[l.size]).padStart(3, '0')}`; });
+        jcs.forEach((j, i) => { j.name = `JC BARU-${String(i + 1).padStart(3, '0')}`; });
+
+        Object.assign(base, { lines, jcs, accepted, source });
+        return base;
+    }
+
+    // ----- warna & style per ukuran -----
+    function sizeStyles(B) {
+        const out = {};
+        [288, 144, 96, 48, 24].forEach(s => {
+            const sample = B.feeders.find(f => f.size === s);
+            out[s] = { sample: sample ? sample.pm : null, color: (sample && lineColorOf(B.xmlRef, sample.pm)) || FALLBACK_COLOR[s] };
+        });
+        return out;
+    }
+
+    // ----- tulis KMZ: file kabel asli + folder FEEDER BARU -----
+    async function makeKmz(B) {
+        const doc = B.xmlRef.cloneNode(true);
+        const NS = doc.documentElement.namespaceURI || 'http://www.opengis.net/kml/2.2';
+        const D = els(doc, 'Document')[0] || doc.documentElement;
+        const mk = (tag, text) => { const e = doc.createElementNS(NS, tag); if (text !== undefined) e.textContent = text; return e; };
+        const ll = xy => { const [lo, la] = B.P.b(xy[0], xy[1]); return `${lo.toFixed(8)},${la.toFixed(8)},0`; };
+        const styles = sizeStyles(B);
+        const styleFor = (pm, s) => {
+            const st = styles[s];
+            if (st.sample) {
+                const url = childText(st.sample, 'styleUrl');
+                if (url) pm.appendChild(mk('styleUrl', url));
+                const inl = childEl(st.sample, 'Style');
+                if (inl) pm.appendChild(doc.importNode(inl, true));
+                if (url || inl) return;
+            }
+            const c = st.color.slice(1);
+            const S = mk('Style'), L = mk('LineStyle');
+            L.appendChild(mk('color', 'ff' + c.slice(4, 6) + c.slice(2, 4) + c.slice(0, 2)));
+            L.appendChild(mk('width', '3'));
+            S.appendChild(L); pm.appendChild(S);
+        };
+        const top = mk('Folder');
+        top.appendChild(mk('name', 'FEEDER BARU (otomatis)'));
+        top.appendChild(mk('open', '1'));
+        NEW_SIZES.slice().reverse().forEach(s => {
+            const ls = B.lines.filter(l => l.size === s);
+            if (!ls.length) return;
+            const F = mk('Folder'); F.appendChild(mk('name', `${s}C BARU`));
+            ls.forEach(l => {
+                const pm = mk('Placemark');
+                pm.appendChild(mk('name', l.name));
+                pm.appendChild(mk('description',
+                    `Kabel ${s}C, dipakai ${fmt(Math.ceil(l.load))} core\nPanjang ${fmt(Math.round(l.len))} m\n` +
+                    (l.tap ? `Disambung ke ${l.tap.name}\n` : '') +
+                    (l.odcs.length ? `ODC: ${l.odcs.map(o => o.name).join(', ')}` : '')));
+                styleFor(pm, s);
+                const g = mk('LineString'); g.appendChild(mk('tessellate', '1'));
+                g.appendChild(mk('coordinates', l.coords.map(ll).join(' ')));
+                pm.appendChild(g); F.appendChild(pm);
+            });
+            top.appendChild(F);
+        });
+        if (B.jcs.length) {
+            const F = mk('Folder'); F.appendChild(mk('name', 'JC BARU'));
+            B.jcs.forEach(j => {
+                const pm = mk('Placemark'); pm.appendChild(mk('name', j.name));
+                pm.appendChild(mk('description', `Sambungan cabang baru ke ${j.cable.name}`));
+                const g = mk('Point'); g.appendChild(mk('coordinates', ll(j.xy))); pm.appendChild(g); F.appendChild(pm);
+            });
+            top.appendChild(F);
+        }
+        if (B.failed.length) {
+            const F = mk('Folder'); F.appendChild(mk('name', 'ODC BELUM DAPAT JALUR'));
+            B.failed.forEach(f => {
+                const pm = mk('Placemark'); pm.appendChild(mk('name', f.o.name));
+                pm.appendChild(mk('description', `Belum dapat jalur: ${f.why}`));
+                const g = mk('Point'); g.appendChild(mk('coordinates', `${f.o.lon},${f.o.lat},0`)); pm.appendChild(g); F.appendChild(pm);
+            });
+            top.appendChild(F);
+        }
+        D.appendChild(top);
+        const kml = new XMLSerializer().serializeToString(doc);
+        const zip = new JSZip();
+        zip.file('doc.kml', kml.startsWith('<?xml') ? kml : '<?xml version="1.0" encoding="UTF-8"?>\n' + kml);
+        if (B.refFile.name.toLowerCase().endsWith('.kmz')) {
+            const zin = await JSZip.loadAsync(B.refFile);
+            for (const p of Object.keys(zin.files)) {
+                if (zin.files[p].dir || p.toLowerCase().endsWith('.kml')) continue;
+                zip.file(p, await zin.files[p].async('uint8array'));
+            }
+        }
+        return zip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+    }
+
+    async function downloadKmz() {
+        const B = lastBuild; if (!B) return;
+        const btn = $('btnUnduh'); btn.disabled = true; btn.textContent = 'Menyiapkan…';
+        try {
+            const blob = await makeKmz(B);
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = B.refFile.name.replace(/\.(kmz|kml)$/i, '') + ' - feeder baru.kmz';
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        } finally { btn.disabled = false; btn.textContent = 'Unduh KMZ'; }
+    }
+
+    // ----- pratinjau peta sederhana (tanpa peta dasar) -----
+    function previewSvg(B, styles) {
+        const W = 1000, H = 560;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        const grow = ([x, y]) => { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; };
+        B.lines.forEach(l => l.coords.forEach(grow));
+        B.failed.forEach(f => grow(f.o.xy));
+        B.unserved.forEach(o => grow(o.xy));
+        if (!isFinite(x0)) B.feeders.forEach(f => f.xy.forEach(l => l.forEach(grow)));
+        const padM = Math.max(80, (x1 - x0) * 0.06, (y1 - y0) * 0.06);
+        x0 -= padM; x1 += padM; y0 -= padM; y1 += padM;
+        const sc = Math.min(W / (x1 - x0), H / (y1 - y0));
+        const ox = (W - (x1 - x0) * sc) / 2, oy = (H - (y1 - y0) * sc) / 2;
+        const X = x => (ox + (x - x0) * sc).toFixed(1), Y = y => (oy + (y1 - y) * sc).toFixed(1);
+        const path = pts => 'M' + pts.map(p => X(p[0]) + ' ' + Y(p[1])).join('L');
+        const inView = pts => pts.some(([x, y]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
+        const wOld = s => s >= 288 ? 3.2 : s >= 144 ? 2.6 : s >= 96 ? 2.1 : s >= 48 ? 1.7 : 1.3;
+        let svg = `<svg class="preview" viewBox="0 0 ${W} ${H}" role="img" aria-label="Pratinjau jalur kabel">`;
+        B.feeders.forEach(f => f.xy.forEach(l => { if (inView(l)) svg += `<path d="${path(l)}" fill="none" stroke="#A9B6C2" stroke-width="${wOld(f.size)}" stroke-linecap="round" stroke-linejoin="round"/>`; }));
+        B.lines.forEach(l => { svg += `<path d="${path(l.coords)}" fill="none" stroke="${styles[l.size].color}" stroke-width="${wOld(l.size) + 0.8}" stroke-linecap="round" stroke-linejoin="round"><title>${esc(l.name)}</title></path>`; });
+        (B.accepted || []).forEach(a => { svg += `<circle cx="${X(a.o.xy[0])}" cy="${Y(a.o.xy[1])}" r="2.6" fill="#14212B"><title>${esc(a.o.name)}</title></circle>`; });
+        B.jcs.forEach(j => { svg += `<rect x="${(+X(j.xy[0]) - 3.5).toFixed(1)}" y="${(+Y(j.xy[1]) - 3.5).toFixed(1)}" width="7" height="7" fill="#fff" stroke="#14212B" stroke-width="1.5"><title>${esc(j.name)}</title></rect>`; });
+        B.failed.forEach(f => { svg += `<circle cx="${X(f.o.xy[0])}" cy="${Y(f.o.xy[1])}" r="4" fill="#fff" stroke="${'#D9661F'}" stroke-width="2"><title>${esc(f.o.name)}: ${esc(f.why)}</title></circle>`; });
+        return svg + '</svg>';
+    }
+
+    function renderBuild() {
+        const B = lastBuild;
+        const styles = sizeStyles(B);
+        const ok = B.accepted ? B.accepted.length : 0;
+        const totalLen = B.lines.reduce((s, l) => s + l.len, 0);
+        if (!B.unserved.length) {
+            $('result').innerHTML = `<div class="headline"><span class="big">${fmt(B.served.length)}</span>
+                <span class="headline-text">dari <b>${fmt(B.served.length)}</b> ODC sudah tersambung ke kabel yang ada</span></div>
+                <p class="subline">Tidak ada ODC yang perlu dibuatkan jalur baru.</p>
+                ${B.notes.length ? `<ul class="notes">${B.notes.map(n => `<li>${n}</li>`).join('')}</ul>` : ''}`;
+            return;
+        }
+        const bySize = NEW_SIZES.slice().reverse().map(s => ({ s, ls: B.lines.filter(l => l.size === s) })).filter(g => g.ls.length);
+        const legend = `<div class="legend">
+            <span><i style="background:#A9B6C2"></i>Kabel lama</span>
+            ${bySize.map(g => `<span><i style="background:${styles[g.s].color}"></i>${g.s}C baru</span>`).join('')}
+            <span><i class="dot" style="background:#14212B"></i>ODC dapat jalur</span>
+            ${B.failed.length ? `<span><i class="dot" style="background:#fff;box-shadow:inset 0 0 0 2px #D9661F"></i>ODC belum dapat jalur</span>` : ''}
+        </div>`;
+        const table = bySize.length ? `<table class="size-table">
+            <thead><tr><th>Kabel baru</th><th class="n">Jumlah ruas</th><th class="n">Panjang</th></tr></thead>
+            <tbody>${bySize.map(g => `<tr><td><span class="swatch" style="background:${styles[g.s].color}"></span>${g.s}C</td>
+                <td class="n">${fmt(g.ls.length)}</td><td class="n">${fmt(Math.round(g.ls.reduce((s, l) => s + l.len, 0)))} m</td></tr>`).join('')}
+                <tr><td><b>Total</b></td><td class="n">${fmt(B.lines.length)}</td><td class="n">${fmt(Math.round(totalLen))} m</td></tr>
+            </tbody></table>` : '';
+        const groups = bySize.map(g => {
+            const rows = g.ls.map(l => rowHtml({
+                name: l.name,
+                sub: `${fmt(Math.round(l.len))} m, pakai ${fmt(Math.ceil(l.load))} core${l.tap ? `, disambung ke ${l.tap.name}` : ''}`,
+                color: styles[g.s].color,
+                items: l.odcs.map(o => ({ name: o.name })).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
+                countText: fmt(l.odcs.length)
+            }, '')).join('');
+            return `<li><details class="group">
+                <summary><span class="tick" style="background:${styles[g.s].color}"></span>
+                <span class="row-name">${g.s}C baru<span class="row-sub">${fmt(g.ls.length)} ruas, angka di kanan adalah jumlah ODC</span></span>
+                <span class="count">${fmt(g.ls.reduce((s, l) => s + l.odcs.length, 0))}</span><span class="chev" aria-hidden="true"></span></summary>
+                <ul class="rows">${rows}</ul></details></li>`;
+        }).join('');
+        const failedRow = B.failed.length ? rowHtml({
+            name: 'ODC belum dapat jalur', sub: 'Ada di folder ODC BELUM DAPAT JALUR di KMZ',
+            items: B.failed.map(f => ({ name: f.o.name, why: f.why }))
+        }, '', 'outside', false, true) : '';
+
+        $('result').innerHTML = `
+            <div class="headline">
+                <span class="big">${fmt(ok)}</span>
+                <span class="headline-text">dari <b>${fmt(B.unserved.length)}</b> ODC yang belum tersambung dibuatkan jalur baru</span>
+            </div>
+            <p class="subline">${fmt(B.served.length)} ODC sudah tersambung ke kabel lama.
+                ${B.failed.length ? `<span class="warn">${fmt(B.failed.length)} ODC belum dapat jalur.</span>` : ''}</p>
+            <div class="actions">
+                ${B.lines.length ? `<button type="button" class="secondary" id="btnUnduh">Unduh KMZ</button>
+                <span class="meta">Berisi file kabelmu yang asli + folder FEEDER BARU (otomatis).</span>` : ''}
+            </div>
+            ${previewSvg(B, styles)}
+            ${legend}
+            ${table}
+            <ul class="rows">${groups}${failedRow}</ul>
+            ${B.notes.length ? `<ul class="notes">${B.notes.map(n => `<li>${n}</li>`).join('')}</ul>` : ''}`;
+        if ($('btnUnduh')) $('btnUnduh').addEventListener('click', downloadKmz);
+    }
 
     // ---------- Proses ----------
     async function hitung() {
         const rFile = $('refFile').files[0], oFile = $('odcFile').files[0];
         const btn = $('btnHitung');
         if (!rFile || !oFile) {
-            $('result').innerHTML = `<div class="error"><strong>File belum lengkap</strong>Pilih file ${mode === 'feeder' ? 'feeder' : 'boundary'} dan file ODC dulu.</div>`;
+            const what = { boundary: 'file boundary', feeder: 'file feeder', buat: 'file kabel' }[mode];
+            $('result').innerHTML = `<div class="error"><strong>File belum lengkap</strong>Pilih ${what} dan file ODC dulu.</div>`;
             return;
         }
-        btn.disabled = true; btn.textContent = 'Menghitung…';
-        await new Promise(r => setTimeout(r, 20));
+        btn.disabled = true; btn.textContent = mode === 'buat' ? 'Memproses…' : 'Menghitung…';
+        await tick();
         try {
+            if (mode === 'buat') {
+                const same = rFile.name === oFile.name && rFile.size === oFile.size && rFile.lastModified === oFile.lastModified;
+                lastBuild = await buatFeeder(rFile, same ? rFile : oFile, $('roadFile').files[0] || null);
+                renderBuild();
+                return;
+            }
             const xmlRef = toXml(await getKml(rFile), rFile.name);
             const { odcs, scopeNames } = parsePoints(toXml(await getKml(oFile), oFile.name));
             if (!odcs.length) throw new Error('File ODC tidak berisi titik (Point).');
@@ -719,10 +1427,11 @@
             render.animated = false;
             render();
         } catch (e) {
-            last = null;
-            $('result').innerHTML = `<div class="error"><strong>Tidak bisa dihitung</strong>${esc(e.message)}</div>`;
+            last = null; lastBuild = null;
+            console.error(e);
+            $('result').innerHTML = `<div class="error"><strong>Tidak bisa diproses</strong>${esc(e.message)}</div>`;
         } finally {
-            btn.disabled = false; btn.textContent = 'Hitung ODC';
+            btn.disabled = false; btn.textContent = btnLabel();
         }
     }
     $('btnHitung').addEventListener('click', hitung);
